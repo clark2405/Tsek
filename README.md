@@ -6,6 +6,10 @@ Make an answer key, print the answer sheet Tsek generates, then photograph each
 student's paper. Claude reads the answers, Tsek marks them against the key, and
 the teacher confirms every score before it is saved.
 
+**Try it:** [clark2405.github.io/tsek](https://clark2405.github.io/tsek). The
+public demo has no photo reading and saves only in your browser. For the full
+version, open Tsek as a Claude artifact (see below).
+
 ## Features
 
 - **Answer keys:** multiple choice, true/false, identification (alternate
@@ -36,6 +40,12 @@ Tsek is a single self-contained `index.html`, built to run as a
 Opened on its own in a browser, it still works for typing answers in, results,
 and item analysis, and saves to that browser's `localStorage`. Photo reading
 needs Claude.
+
+## Layout
+
+Phone: a single column, like OweMe. Laptop (960px and up): the exam list stays
+on the left and the open exam fills the right. When checking a photographed
+paper, the photo sits beside the answers so they can be compared line by line.
 
 ## Design
 

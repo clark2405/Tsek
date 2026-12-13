@@ -167,6 +167,23 @@ textarea.in{min-height:84px;resize:vertical}
 .note{background:var(--sand);border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
 .note p{flex:1 1 220px;font-size:14px;line-height:20px;font-weight:600}
 </style>
+<style>
+/* Laptop layout: exam list on the left (selected row gets OweMe's ink ring), open exam on the right. */
+@media(min-width:960px){
+ .wrap.wide{max-width:1240px;padding-inline:32px}
+ .split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:40px;align-items:start}
+ .split>aside{position:sticky;top:0;max-height:100vh;overflow:auto;padding:20px 8px 40px;margin:-20px -8px 0;scrollbar-width:thin}
+ .split .back{display:none}
+ .split aside .title{font-size:28px;line-height:32px}
+ .row.sel{box-shadow:0 0 0 2.5px var(--ink),var(--lift)}
+ body.isWide .fabSlot{left:max(452px,calc((100vw - 1240px)/2 + 452px));right:max(32px,calc((100vw - 1240px)/2 + 32px))}
+ .sheet.two{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:20px;padding:20px}
+ .pfig{position:sticky;top:20px;margin:0;display:grid;gap:8px}.pfig img{width:100%;border-radius:18px;border:1px solid var(--line);max-height:calc(100vh - 80px);object-fit:contain;background:var(--sunken)}
+ .sbody{display:grid;gap:16px}
+}
+.sbody{display:grid;gap:16px}
+.pick{min-height:60vh;align-content:center}
+</style>
 <div class="fabSlot" id="fabSlot"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
@@ -267,13 +284,21 @@ function ambient(v){[...document.querySelectorAll('.amb i')].forEach((b,k)=>{con
 
 /* ---------- screens ---------- */
 function render(){renderApp()}
+const WIDE=matchMedia('(min-width:960px)');WIDE.addEventListener?.('change',()=>renderApp());
 function renderApp(){
-  const app=$('#app');app.classList.toggle('anim',animNext);animNext=false;
+  const app=$('#app'),wide=WIDE.matches&&loaded&&exams.length>0,hadSplit=!!$('#side');
+  const paneAnim=wide&&hadSplit&&animNext;
+  app.classList.toggle('anim',!!animNext&&!paneAnim);animNext=false;app.classList.toggle('wide',wide);document.body.classList.toggle('isWide',wide);
   ambient(cur?'exam':'home');
+  if(wide){const ex=getEx(cur);if(!ex)cur=null;const y=$('#side')?.scrollTop||0;
+    app.innerHTML=`<div class="split"><aside id="side">${homeScreen(true)}</aside><section id="pane" class="${paneAnim?'anim':''}">${ex?examScreen(ex):pickCard()}</section></div>`;$('#side').scrollTop=y;
+    if(!ex){fab('new','plus','New exam');return}}
+  else{
   if(!loaded){app.innerHTML=`<div class="skel" style="width:190px;height:12px"></div><div class="skel" style="width:210px;height:34px;margin:14px 0 24px"></div><div class="bento"><div class="stat"><div class="skel" style="width:60px;height:34px"></div></div><div class="stat dark"><div class="skel" style="width:92px;height:30px;opacity:.2"></div></div></div><div class="list" style="margin-top:40px">${'<div class="row"><div class="skel" style="width:40px;height:40px;border-radius:50%"></div><div class="body"><div class="skel" style="width:60%;height:14px"></div><div class="skel" style="width:40%;height:11px"></div></div></div>'.repeat(3)}</div>`;$('#fabSlot').innerHTML='';return}
   const ex=getEx(cur);
   if(!ex){cur=null;app.innerHTML=homeScreen();fab('new','plus','New exam');return}
-  app.innerHTML=examScreen(ex);
+  app.innerHTML=examScreen(ex)}
+  const ex=getEx(cur);
   if(tab==='check'){renderQueue();renderReview()}
   if(tab==='key')fab('addItem','plus','Add an item');
   else if(tab==='check')rev?$('#fabSlot').innerHTML='':sampleFn?fab('cam','camera','Snap a paper'):fab('manual','keyboard','Type answers');
@@ -282,14 +307,15 @@ function renderApp(){
 function fab(a,icon,label){$('#fabSlot').innerHTML=`<button class="fab press" data-a="${a}"><span class="plus">${ic(icon,24,2.4)}</span>${esc(label)}</button>`}
 const syncChip=()=>mode==='cloud'?`<span class="sync ok">${ic('cloud',14,2.4)} Synced</span>`:`<span class="sync">This browser only</span>`;
 
-function homeScreen(){
+const pickCard=()=>`<div class="empty pick rv" style="--i:2">${ART.papers}<p class="h3">Pick an exam</p><p class="soft">Choose one on the left to see its key, check papers, or read the results.</p></div>`;
+function homeScreen(side){
   const list=exams.slice().sort((a,b)=>b.at-a.at),papers=results.length;
   return`<div class="ovRow rv">${ic('check',16,2.6).replace('currentColor','var(--accent)')}<span class="over">Tsek · Exam checker</span></div>
-  <div class="headRow clip" style="--i:1"><h1 class="title">Your exams</h1>${syncChip()}</div>
+  <div class="headRow clip" style="--i:1"><h1 class="title">Your exams</h1>${side?`<button class="btn pill press" data-a="new">${ic('plus',16,2.6)}New</button>`:syncChip()}</div>${side?`<div style="margin:-6px 0 16px">${syncChip()}</div>`:''}
   <div class="bento rv" style="--i:2"><div class="stat"><span class="numeral">${exams.length}</span><span class="small">exam${exams.length===1?'':'s'} made</span></div><div class="stat dark"><span class="numeral">${papers}</span><span class="small">paper${papers===1?'':'s'} checked</span></div></div>
   ${noteHTML}
   <p class="over label rv" style="--i:3">The stack · newest first</p>
-  ${list.length?`<ul class="list">${list.map((e,k)=>{const S=summary(e);return`<li class="rv" style="--i:${4+k}"><button class="row press" data-a="open" data-id="${esc(e.id)}">${av(e.title,ic('sheet',20))}<span class="body"><span class="lab">${esc(e.title||'Untitled exam')}</span><span class="meta">${esc([e.subject,e.section].filter(Boolean).join(' · ')||'No subject yet')} · ${e.items.length} items</span></span>${S?`<span class="chip ${mpsTone(S.mps)}">MPS ${Math.round(S.mps)}%</span>`:'<span class="chip grave">No papers yet</span>'}<span class="chev">${ic('chevronRight',18)}</span></button></li>`}).join('')}</ul>`
+  ${list.length?`<ul class="list">${list.map((e,k)=>{const S=summary(e);return`<li class="rv" style="--i:${4+k}"><button class="row press ${side&&e.id===cur?'sel':''}" data-a="open" data-id="${esc(e.id)}">${av(e.title,ic('sheet',20))}<span class="body"><span class="lab">${esc(e.title||'Untitled exam')}</span><span class="meta">${esc([e.subject,e.section].filter(Boolean).join(' · ')||'No subject yet')} · ${e.items.length} items</span></span>${S?`<span class="chip ${mpsTone(S.mps)}">MPS ${Math.round(S.mps)}%</span>`:'<span class="chip grave">No papers yet</span>'}<span class="chev">${ic('chevronRight',18)}</span></button></li>`}).join('')}</ul>`
   :`<div class="empty rv" style="--i:4">${ART.papers}<p class="soft">No exams yet. Your red pen is on vacation.</p><button class="btn ghost press" data-a="demo">Try a sample exam</button></div>`}`}
 
 function examScreen(ex){
@@ -340,13 +366,14 @@ let lastRev=null;
 function renderReview(){
   const el=$('#review');if(!el)return;if(!rev||rev.examId!==cur){el.innerHTML='';return}
   const ex=getEx(rev.examId),mx=examMax(ex),t=revTotal();
-  el.innerHTML=`<div class="sheet ${lastRev!==rev?'rv':''}"><div class="who">${av(rev.name||'?')}<label class="field" style="flex:1"><span>${rev.rid?'Saved paper':'Student'}</span><input class="in" data-rv="name" value="${esc(rev.name)}" placeholder="Student name"></label></div>
+  const two=WIDE.matches&&!!rev.url&&!!$('#side');
+  el.innerHTML=`<div class="sheet ${lastRev!==rev?'rv':''} ${two?'two':''}">${two?`<figure class="pfig"><img src="${esc(rev.url)}" alt="Photo of the student's answer sheet"><figcaption class="small">The photo Claude read</figcaption></figure>`:''}<div class="sbody"><div class="who">${av(rev.name||'?')}<label class="field" style="flex:1"><span>${rev.rid?'Saved paper':'Student'}</span><input class="in" data-rv="name" value="${esc(rev.name)}" placeholder="Student name"></label></div>
   <div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap"><div class="total"><span class="numeral" id="revTot">${fmt(t)}</span><span class="of">/ ${fmt(mx)}</span></div><span class="chip ${mpsTone(t/mx*100)}" id="revPct">${pct(t,mx)}</span></div>
-  ${rev.url?`<details class="photo"><summary>${ic('image',18)}See the photo</summary><img src="${esc(rev.url)}" alt="Photo of the student's answer sheet"></details>`:''}
+  ${rev.url&&!two?`<details class="photo"><summary>${ic('image',18)}See the photo</summary><img src="${esc(rev.url)}" alt="Photo of the student's answer sheet"></details>`:''}
   <p class="small">Tap a mark to flip it. Fix an answer and it re-marks itself.</p>
   <ul class="rlist">${ex.items.map((it,i)=>{const r=rev.rows[i];return`<li class="rr ${r.flag?'fl':''}" id="rr${i}"><span class="num">${i+1}</span>${it.type==='essay'?`<textarea class="in" data-ra="${i}" aria-label="Student answer ${i+1}">${esc(r.ans)}</textarea>`:`<input class="in" data-ra="${i}" value="${esc(r.ans)}" placeholder="Blank" aria-label="Student answer ${i+1}">`}<span id="mk${i}" style="display:contents">${markCell(it,r,i,itemMax(it))}</span><span class="sub" id="sub${i}">${rowSub(it,r)}</span></li>`}).join('')}</ul>
   <button class="btn pri full press" data-a="saveRev">${ic('check',22,2.6)}Save ${fmt(t)} / ${fmt(mx)}</button>
-  <div class="adds" style="justify-content:space-between"><button class="btn pill press" data-a="skipRev">${rev.rid?'Cancel':'Skip this paper'}</button>${rev.rid?`<button class="btn pill danger press" data-delres="${esc(rev.rid)}">${ic('trash',16)}Delete</button>`:''}</div></div>`;
+  <div class="adds" style="justify-content:space-between"><button class="btn pill press" data-a="skipRev">${rev.rid?'Cancel':'Skip this paper'}</button>${rev.rid?`<button class="btn pill danger press" data-delres="${esc(rev.rid)}">${ic('trash',16)}Delete</button>`:''}</div></div></div>`;
   if(lastRev!==rev){lastRev=rev;countUp($('#revTot'),t)}
   $('#fabSlot').innerHTML=''}
 const revTotal=()=>rev.rows.reduce((s,r)=>s+(+r.earned||0),0);
