@@ -212,34 +212,44 @@ building to this language must apply ALL of them:
 
 ## 7. Applying this to Tsek (this repo)
 
-Tsek borrows OweMe's design system wholesale (tokens from OweMe's
-`app/src/lib/theme.ts`) and keeps its warm, playful voice. It is a teacher's
-desk tool, so the craft serves speed and trust above all:
+Tsek is built as a sibling of OweMe (github.com/clark2405/OweME), so it reuses
+OweMe's **actual components and tokens**, translated from React Native to
+plain HTML/CSS, not just this document's principles. When in doubt, open the
+OweMe file named below and match it.
 
-- **Tokens:** warm off-white `#FFFBF5` base, layered surfaces (`sunken`,
-  `surface`, `warm`), warm near-black ink, ONE coral accent `#FF5A3C`. Mint and
-  red are tonal status tints (correct / wrong), never accents. Dark mode is
-  OweMe's warm charcoal. Radii 12 / 18 / 24, soft warm shadows lit from above.
-- **Contrast:** text on coral is warm ink `#1A1714`, not white, so primary
-  buttons pass AA (white on coral is ~3:1).
-- **Type:** Inter Tight (the free fallback for GT Walsheim energy), 800 weight,
-  tight tracking, oversized hero. Uppercase tracked micro-labels (`.over`) sit
-  above headlines; steps are numbered `01. 02. 03.`
-- **Motion with meaning:** the hero sheet plays the core loop (shaded → checked
-  → scored); review scores count up; marks draw in when flipped; item bars grow;
-  a perfect score throws confetti. Entrances rise on `cubic-bezier(.16,1,.3,1)`,
-  staggered 80ms.
-- **One ambient layer:** two blurred warm light fields drifting slowly behind
-  everything.
-- **Interaction coverage:** primary buttons sweep-fill, secondary buttons lift,
-  exam cards rise, delete ✕ rotates, mark buttons scale, photo thumbs zoom in
-  their frame. No two component types share a hover.
-- **Feature slab:** the class MPS tile is the inverted dark slab, the one number
-  that should pull the eye on the results tab.
-- **Voice / motif:** the check mark ✓ is Tsek's "+": "Tsek ✓", "Save result ✓",
-  "All caught up ✓". Microcopy is warm and a little cheeky ("before your coffee
-  gets cold", "Merienda time"), never in data, labels or errors.
-- Reduced motion turns every animation off; the page is fully usable without it.
+| Tsek piece | OweMe source |
+|---|---|
+| Colour, radius, shadow, type tokens (`:root`) | `app/src/lib/theme.ts` (light + warm-charcoal dark) |
+| Overline + oversized title header | `components/Header.tsx` |
+| Exam / student list rows | `components/LoanCard.tsx` (avatar disc, label, meta, chip, chevron) |
+| Tinted initials disc | `components/Avatar.tsx` (`tintFor` hash over accentSoft/sand/mint/warm/grave) |
+| Status chips (MPS, difficulty, flags) | `components/Chip.tsx` — tonal only: sand, mint, warn, grave |
+| White + dark stat tiles | home `StatTile` in `app/(tabs)/index.tsx` |
+| New exam / Snap a paper | `components/Fab.tsx` (one primary per screen, idle breath) |
+| Buttons (primary 56, ghost, pill 44) | `components/Button.tsx` |
+| Tabs + sort toggle | `components/SegmentedToggle.tsx` (ink pill on sunken track) |
+| Back link | `components/BackLink.tsx` |
+| Press feel | `components/PressableScale.tsx` (60ms in, springy settle) |
+| Entrances | `components/Reveal.tsx` (+ `lib/motion.ts`: expo-out, 420ms, 70ms stagger) |
+| Background | `components/AmbientBackground.tsx` (3 warm blobs, 11s sine, per-screen variant) |
+| Line icons + empty-state illustrations | `components/Icon.tsx` (24 grid, 2.2 rounded strokes; GLYPH palette) |
+| Loading | `components/Skeleton.tsx` |
+| Perfect score | `components/Confetti.tsx` colours |
+
+Rules carried over:
+
+- System font stack (SF Pro on Apple) with heavy weights and negative
+  tracking, like OweMe. No web font.
+- The coral accent is only for the screen's one primary action (the FAB or the
+  Save button) and the single number that should pull the eye. Right/wrong
+  use mint and red tints, never the accent.
+- No emoji as UI glyphs: line icons and the multi-tone illustrations replace
+  them. Emoji only in celebratory copy, as OweMe does.
+- Layout is a single phone-width column (max 640px) on every screen size.
+- Voice: warm and a little cheeky in empty states and toasts ("Your red pen is
+  on vacation"), plain in data, labels and errors.
+- Reveals only play on navigation, never on in-place edits.
+- Reduced motion turns every animation off.
 
 ## 8. Pre-ship checklist
 

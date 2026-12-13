@@ -39,10 +39,11 @@ needs Claude.
 
 ## Design
 
-Tsek follows the same design language as
-[OweMe](https://github.com/clark2405/OweME): OFF+BRAND craft on a warm,
-playful base. See [`.claude/skills/offbrand-design/SKILL.md`](.claude/skills/offbrand-design/SKILL.md);
-§7 maps it to Tsek.
+Tsek is a sibling of [OweMe](https://github.com/clark2405/OweME) and reuses
+its design system: the warm off-white palette with one coral accent, tonal
+chips, bento stat tiles, slim list rows, the floating action button, and
+OweMe's motion tokens. See [`.claude/skills/offbrand-design/SKILL.md`](.claude/skills/offbrand-design/SKILL.md).
+§7 maps every Tsek component to the OweMe file it comes from.
 
 ## Develop
 
