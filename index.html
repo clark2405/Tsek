@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tsek — Exam Checker</title>
+<meta name="claude:search" content="A free exam checker for teachers, in the spirit of GradeChum or ZipGrade. Build a test's answer key, download a printable answer sheet, then photograph students' sheets so Claude reads the answers and the page marks them for the teacher to confirm. Warm off-white design with a coral accent; shows scores, MPS, mastery level and an item analysis with difficulty and discrimination indices, and exports results as CSV.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Design language: OweMe's OFF+BRAND craft on a warm, playful base (see .claude/skills/offbrand-design/SKILL.md §7).
+   Warm off-white base + ONE coral accent; mint and red are tonal status tints, never accents.
+   Oversized tight grotesque headlines, uppercase micro-labels, numbered steps, layered warm shadows.
+   Motion with meaning: checks draw in, scores count up, entrances rise on an expo-out curve; one slow ambient layer.
+   Dark mode is OweMe's warm charcoal. Reduced motion turns all of it off. */
+:root{color-scheme:light dark;--bg:light-dark(#FFFBF5,#17120D);--sunken:light-dark(#F6EFE4,#0F0B07);--surface:light-dark(#FFFFFF,#211A12);--warm:light-dark(#FFF7EC,#2A2117);--ink:light-dark(#1A1714,#F5EEE3);--soft:light-dark(#6B6157,#B4A99A);--faint:light-dark(#A89E92,#7C7264);--line:light-dark(#ECE3D6,rgb(255 255 255/.09));--accent:light-dark(#FF5A3C,#FF6B4F);--accentP:light-dark(#E8472B,#FF5235);--accentS:light-dark(#FFE7E0,rgb(255 107 79/.16));--onAccent:#1A1714;--danger:light-dark(#C4402F,#F2705E);--dangerS:light-dark(#FBE7E3,rgb(242 112 94/.16));--mint:light-dark(#E4F1E6,#1C2A20);--mintI:light-dark(#3F7A52,#8FD4A3);--sand:light-dark(#F0E6D6,#2E2519);--sandI:light-dark(#8A7A60,#C6AE86);--feat:light-dark(#1A1714,#2C2218);--onF:light-dark(#FFFFFF,#F5EEE3);--onFD:light-dark(#A89E92,#B4A99A);--sh:light-dark(rgb(58 42 24/.08),rgb(0 0 0/.35));--shL:light-dark(rgb(58 42 24/.16),rgb(0 0 0/.5));--ease:cubic-bezier(.16,1,.3,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.04;margin:0;text-wrap:balance;font-weight:800;letter-spacing:-.03em}
+h1{font-size:clamp(32px,4.6vw,48px)}h2{font-size:24px;letter-spacing:-.025em}h3{font-size:18px;font-weight:700;letter-spacing:-.015em}
+.over{font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select,textarea{min-height:46px;width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px;transition:border-color .2s var(--ease),box-shadow .3s var(--ease)}
+input:hover,select:hover,textarea:hover{border-color:var(--faint)}input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 4px var(--accentS)}
+label{display:grid;gap:6px;font-size:13px;color:var(--soft);font-weight:700}label>input,label>select,label>textarea{color:var(--ink);font-weight:500}
+.mute{color:var(--soft);font-weight:500}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.card{border-radius:24px;padding:clamp(18px,2.6vw,28px);background:var(--surface);display:grid;gap:16px;box-shadow:0 8px 18px var(--sh);border:1px solid var(--line)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--faint);font-weight:700;letter-spacing:.1em;text-transform:uppercase}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:4px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--faint);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding-top:3px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+/* One quiet ambient layer: warm light drifting behind everything. */
+.amb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.amb i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:drift 26s var(--ease) infinite alternate}
+.amb i:nth-child(1){width:46vmax;height:46vmax;background:var(--accentS);top:-18vmax;right:-14vmax}
+.amb i:nth-child(2){width:38vmax;height:38vmax;background:var(--sand);bottom:-16vmax;left:-12vmax;animation-duration:32s;animation-delay:-8s}
+@keyframes drift{to{transform:translate3d(-6vmax,5vmax,0) scale(1.08)}}
+/* Buttons: primary sweeps fill, secondary lifts, ghost underlines. Each type responds differently. */
+.btn{position:relative;min-height:46px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);cursor:pointer;font-weight:700;white-space:nowrap;transition:transform .35s var(--ease),box-shadow .35s var(--ease),border-color .2s,background .2s;overflow:hidden;isolation:isolate}
+.btn:hover{border-color:var(--ink);transform:translateY(-2px);box-shadow:0 8px 18px var(--sh)}.btn:active{transform:scale(.96);transition-duration:.08s}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.btn.pri::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--accentP);transform:translateX(-101%);transition:transform .5s var(--ease)}
+.btn.pri:hover::before{transform:none}.btn.pri:hover{border-color:var(--accentP);box-shadow:0 10px 24px var(--accentS)}
+.btn.big{min-height:54px;padding:0 26px;font-size:17px}
+.btn.ghost{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}.btn.ghost:hover{box-shadow:none;text-decoration-color:var(--accent)}
+.btn.dang{color:var(--danger)}.btn.dang:hover{border-color:var(--danger);background:var(--dangerS)}
+.btn:disabled{opacity:.45;pointer-events:none}
+.rise{animation:rise .75s var(--ease) both;animation-delay:calc(var(--i,0)*80ms)}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+.top{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;margin-inline-end:auto}.brand b{font-weight:800;font-size:24px;letter-spacing:-.04em;display:block;line-height:1}.brand span{font-size:12px;color:var(--faint);font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--feat);display:grid;place-items:center;transition:transform .5s var(--ease)}.brand:hover .logo{transform:rotate(-8deg) scale(1.06)}
+.pill{font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;background:var(--sand);color:var(--sandI)}.pill.ok{background:var(--mint);color:var(--mintI)}
+.note{margin:4px max(4vw,16px) 0;padding:14px 16px;border-radius:18px;background:var(--sand);color:var(--ink);display:flex;gap:12px;flex-wrap:wrap;align-items:center}.note[hidden]{display:none}
+</style>
+<div class="amb" aria-hidden="true"><i></i><i></i></div>
+<header class="top">
+  <div class="brand">
+    <span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6" fill="none" stroke="var(--accent)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <div><b>Tsek</b><span>Exam checker</span></div>
+  </div>
+  <span id="store" class="pill">Waking up…</span>
+</header>
+<div id="note" class="note" hidden></div>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr);max-width:1320px;margin:0 auto}
+aside{padding:16px max(4vw,16px);display:grid;gap:16px;align-content:start}
+main{padding:16px max(4vw,16px) 72px;display:grid;gap:20px;align-content:start}
+@media(min-width:900px){.app{grid-template-columns:310px minmax(0,1fr)}aside{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding-inline:24px 12px}.back{display:none}}
+@media(max-width:899px){body.inExam aside{display:none}body:not(.inExam) main{display:none}body:not(.inExam).empty main{display:grid}body:not(.inExam).empty aside{display:none}}
+.elist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.elist button{width:100%;text-align:left;display:grid;gap:3px;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);cursor:pointer;box-shadow:0 4px 10px var(--sh);transition:transform .45s var(--ease),box-shadow .45s var(--ease)}
+.elist button:hover{transform:translateY(-3px);box-shadow:0 14px 26px var(--shL)}
+.elist button.on{background:var(--feat);color:var(--onF);border-color:var(--feat)}.elist button.on span{color:var(--onFD)}
+.elist b{font-size:17px;letter-spacing:-.015em}.elist span{font-size:14px;color:var(--soft)}
+.skel{height:76px;border-radius:18px;background:linear-gradient(90deg,var(--sunken) 30%,var(--warm) 50%,var(--sunken) 70%) 0 0/300% 100%;animation:sh 1.4s linear infinite}
+@keyframes sh{to{background-position:-150% 0}}
+</style>
+<div class="app">
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+
+<style>
+.hero{display:grid;gap:32px;grid-template-columns:minmax(0,1fr);align-items:center;padding-block:8px 20px}
+@media(min-width:780px){.hero{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}}
+.hero h1{font-size:clamp(40px,6.4vw,68px);margin-top:10px}.hero h1 em{font-style:normal;color:var(--accent)}
+.hero p{font-size:18px;max-width:54ch;margin:16px 0 0;color:var(--soft)}
+.steps{list-style:none;padding:0;margin:24px 0;display:grid;gap:14px}.steps li{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
+.steps li>span{font-weight:800;font-size:15px;color:var(--accent);padding-top:2px;font-variant-numeric:tabular-nums}
+.sheetWrap{justify-self:center;width:100%;max-width:380px;animation:float 7s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(-10px) rotate(-1deg)}}
+.sheetArt{width:100%;filter:drop-shadow(0 26px 34px var(--shL))}
+.sheetArt .ck{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.sheetArt .sc{opacity:0;animation:pop .6s var(--ease) 2.3s forwards}@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.exHead{display:grid;gap:8px}.exHead p{margin:0}
+.back{justify-self:start;background:none;border:0;color:var(--accent);font-weight:700;min-height:44px;padding:0;cursor:pointer;transition:transform .3s var(--ease)}.back:hover{transform:translateX(-4px)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px;background:var(--sunken);border-radius:999px;align-self:start;justify-self:start;max-width:100%}
+.tabs button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:none;cursor:pointer;font-weight:700;color:var(--soft);transition:background .35s var(--ease),color .2s,box-shadow .35s var(--ease)}
+.tabs button:hover{color:var(--ink)}.tabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 4px 12px var(--sh)}
+.g3{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-weight:500;font-size:15px}.chk input{width:22px;min-height:22px;accent-color:var(--accent)}
+.items td{vertical-align:middle}.items select,.items input{min-width:70px}.items textarea{min-height:64px}
+.keyCell{display:grid;gap:8px;min-width:180px}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:none;cursor:pointer;color:var(--faint);font-size:22px;transition:background .25s,color .25s,transform .4s var(--ease)}.x:hover{background:var(--dangerS);color:var(--danger);transform:rotate(90deg)}
+.adders{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));padding-top:4px}
+.adders>div{display:flex;gap:10px;align-items:end;flex-wrap:wrap;background:var(--warm);padding:16px;border-radius:18px}
+.adders label{flex:1 1 140px}
+.warnBox{background:var(--sand);color:var(--ink);padding:12px 14px;border-radius:14px;margin:0}
+</style>
+
+<style>
+.drop{background:var(--warm);border:2px dashed var(--line);box-shadow:none;transition:border-color .3s,background .3s,transform .4s var(--ease)}.drop.over{border-color:var(--accent);background:var(--accentS);transform:scale(1.01)}
+.drop p{margin:0;max-width:62ch;color:var(--soft)}
+.queue{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x mandatory}
+.qi{flex:none;width:156px;border:1px solid var(--line);border-radius:18px;padding:8px;display:grid;gap:6px;background:var(--surface);cursor:pointer;text-align:left;scroll-snap-align:start;box-shadow:0 4px 10px var(--sh);transition:transform .45s var(--ease)}
+.qi:hover{transform:translateY(-3px)}.qi.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accentS)}
+.qi .ph{height:96px;border-radius:12px;overflow:hidden;background:var(--sunken)}.qi img{width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}.qi:hover img{transform:scale(1.06)}
+.qi small{font-size:13px;color:var(--soft)}.qi .err{color:var(--danger)}.qi .rd{color:var(--mintI)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .9s linear infinite;vertical-align:-1px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.rev{border:2px solid var(--accent)}
+.revTop{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between;align-items:end}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;flex:1 1 320px}
+.score{display:flex;align-items:baseline;gap:6px}.score b{font-size:clamp(44px,8vw,64px);line-height:1;letter-spacing:-.05em;font-weight:800;font-variant-numeric:tabular-nums}.score span{font-size:22px;color:var(--faint);font-weight:700}.score small{font-size:15px;color:var(--soft);margin-inline-start:6px}
+.photo img{max-width:100%;max-height:70vh;border-radius:14px;border:1px solid var(--line);margin-top:10px}
+.photo summary{cursor:pointer;font-weight:700;min-height:32px;color:var(--accent)}
+.rtab tr{transition:background .3s}.rtab tr.fl td{background:var(--sand)}
+.rtab .keyv{font-weight:700;overflow-wrap:anywhere}
+.mk{width:52px;height:46px;border-radius:14px;border:0;cursor:pointer;display:grid;place-items:center;transition:transform .35s var(--ease),background .25s}
+.mk:hover{transform:scale(1.08)}.mk:active{transform:scale(.9)}
+.mk.ok{background:var(--mint);color:var(--mintI)}.mk.no{background:var(--dangerS);color:var(--danger)}
+.mk path{stroke-dasharray:30;stroke-dashoffset:0;animation:draw .45s var(--ease) both}.mk.ok path{stroke-dashoffset:30}
+.pe{display:flex;gap:6px;align-items:center}.pe input{width:80px}
+.rtab td.keyv::before{content:"Key ";font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700;display:none}
+@media(max-width:600px){.rtab thead{display:none}.rtab tr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.rtab td{border:0;padding:0}.rtab td.keyv{grid-column:2;grid-row:2;font-size:14px}.rtab td.keyv::before{display:inline}.rtab td:last-child{grid-column:3;grid-row:1/3}}
+.flag{display:block;font-size:13px;color:var(--sandI);margin-top:4px;font-weight:700}
+</style>
+
+<style>
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 18px;box-shadow:0 4px 10px var(--sh)}.tile span{font-size:11px;color:var(--faint);font-weight:700;letter-spacing:.12em;text-transform:uppercase}.tile b{display:block;font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin-top:4px}.tile small{color:var(--soft)}
+.tile.feat{background:var(--feat);color:var(--onF);border-color:var(--feat);grid-column:span 2}.tile.feat span,.tile.feat small{color:var(--onFD)}.tile.feat b{font-size:clamp(40px,6vw,56px);color:var(--accent)}
+@media(max-width:420px){.tile.feat{grid-column:auto}}
+.bar{height:10px;border-radius:5px;background:var(--sunken);overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--mintI);border-radius:5px;transform-origin:left;animation:grow .9s var(--ease) both}.bar.low i{background:var(--danger)}
+@keyframes grow{from{transform:scaleX(0)}}
+.lab{font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--sand);color:var(--sandI);white-space:nowrap}.lab.bad{background:var(--dangerS);color:var(--danger)}.lab.good{background:var(--mint);color:var(--mintI)}
+.opts{font-size:14px;color:var(--soft);white-space:nowrap}.opts b{color:var(--mintI)}
+.verdict{font-size:clamp(20px,2.6vw,26px);font-weight:700;letter-spacing:-.02em;line-height:1.25;margin:0;max-width:40ch}.verdict b{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--feat);color:var(--onF);padding:14px 20px;border-radius:999px;font-weight:700;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .3s var(--ease),transform .5s var(--ease);box-shadow:0 14px 26px var(--shL);z-index:5}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.cf{position:fixed;width:9px;height:14px;border-radius:3px;pointer-events:none;z-index:6;animation:cf 1.3s var(--ease) forwards}
+@keyframes cf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+.foot{padding:40px max(4vw,16px) 56px;max-width:1320px;margin:0 auto;display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;align-items:end;border-top:1px solid var(--line)}
+.foot b{font-size:clamp(34px,6vw,56px);letter-spacing:-.05em;line-height:1}.foot b em{font-style:normal;color:var(--accent)}
+</style>
+<div id="toast" role="status" aria-live="polite"></div>
+<footer class="foot"><b>Tsek<em>✓</em></b><span class="mute">Free for every teacher. Built by a teacher’s kid.</span></footer>
+<input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fPick" accept="image/*" multiple hidden>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const LET='ABCDEFGH';
+const TYPES={mc:'Multiple choice',tf:'True / False',id:'Identification',enum:'Enumeration',essay:'Essay'};
+let animNext=true,exams=[],results=[],cur=null,tab='key',queue=[],rev=null,mode='local',DB=null,UID=null,sampleFn=null,dl=null,loaded=false,sortBy='name',importable=null,pumping=false;
+
+/* ---------- storage ---------- */
+const LS='tsek.v1';
+const lsLoad=()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch{return{}}};
+const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify({exams,results}))}catch{}};
+const col=n=>DB.collection(`data/users/${UID}/lists/${n}`);
+const timers={},chains={};
+function chain(id,fn){chains[id]=(chains[id]||Promise.resolve()).then(fn).catch(e=>note('Couldn’t save to your account ('+esc(e?.message||e?.code||'error')+'). Your work is still kept in this browser.'))}
+function put(kind,obj){lsSave();if(mode!=='cloud')return;clearTimeout(timers[obj.id]);timers[obj.id]=setTimeout(()=>chain(obj.id,()=>col(kind).doc(obj.id).set(JSON.parse(JSON.stringify(obj)))),700)}
+function drop(kind,id){lsSave();clearTimeout(timers[id]);if(mode==='cloud')chain(id,()=>col(kind).doc(id).delete())}
+function note(html,btn){const n=$('#note');n.innerHTML=`<span>${html}</span>${btn||''}`;n.hidden=false}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),3200)}
+
+/* ---------- scoring ---------- */
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9ñ\s]/g,' ').replace(/\s+/g,' ').trim();
+const tfv=s=>{const v=norm(s);return['t','true','tama','totoo'].includes(v)?'T':['f','false','mali'].includes(v)?'F':''};
+const enumKeys=it=>String(it.key||'').split(/\n|,|;/).map(s=>s.trim()).filter(Boolean);
+const itemMax=it=>it.type==='enum'?(+it.need||enumKeys(it).length||1)*(+it.pts||1):(+it.pts||1);
+const examMax=ex=>ex.items.reduce((s,it)=>s+itemMax(it),0);
+function lev(a,b){const m=a.length,n=b.length;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const close=(k,a)=>k.length>=5&&lev(k,a)<=(k.length>=9?2:1);
+function auto(it,ans,len,prev){
+  const m=itemMax(it);
+  if(it.type==='essay'){const v=prev?.ai;return{earned:v==null?0:Math.min(m,Math.max(0,+v||0)),flag:v==null?'':'ai'}}
+  if(it.type==='enum'){
+    const keys=enumKeys(it).map(norm),given=String(ans||'').split(/\n|,|;/).map(norm).filter(Boolean),used=new Set();let hit=0,near=false;
+    for(const g of given){let j=keys.findIndex((k,x)=>!used.has(x)&&k===g);if(j<0&&len){j=keys.findIndex((k,x)=>!used.has(x)&&close(k,g));if(j>=0)near=true}if(j>=0){used.add(j);hit++}}
+    return{earned:Math.min(hit,+it.need||keys.length)*(+it.pts||1),flag:near?'near':''}}
+  const a=norm(ans);if(!a)return{earned:0,flag:''};
+  if(it.type==='mc'){if(a.replace(/\s/g,'').length>1)return{earned:0,flag:'multi'};return{earned:a===norm(it.key)?m:0,flag:''}}
+  if(it.type==='tf')return{earned:tfv(ans)&&tfv(ans)===tfv(it.key)?m:0,flag:''};
+  const alts=String(it.key||'').split('|').map(norm).filter(Boolean);
+  if(alts.includes(a))return{earned:m,flag:''};
+  if(len&&alts.some(k=>close(k,a)))return{earned:m,flag:'near'};
+  return{earned:0,flag:''}}
+function rescore(ex){
+  for(const r of results.filter(r=>r.examId===ex.id)){
+    r.rows=ex.items.map((it,i)=>{const o=r.rows[i]||{ans:'',earned:0};if(o.over)return o;const s=auto(it,o.ans,ex.lenient,o);return{...o,earned:s.earned,flag:o.flag==='unclear'?'unclear':s.flag}});
+    r.total=r.rows.reduce((s,x)=>s+(+x.earned||0),0);r.max=examMax(ex);put('results',r)}}
+const getEx=id=>exams.find(e=>e.id===id);
+const exResults=id=>results.filter(r=>r.examId===id);
+
+/* ---------- views ---------- */
+function render(){
+  document.body.classList.toggle('inExam',!!cur);
+  document.body.classList.toggle('empty',loaded&&!exams.length);
+  const st=$('#store');st.textContent=!loaded?'Waking up…':mode==='cloud'?'✓ Saved to your Claude account':'Saved in this browser only';st.classList.toggle('ok',mode==='cloud');
+  renderSide();renderMain()}
+function renderSide(){
+  if(!loaded){$('#side').innerHTML='<p class="over">Your exams</p><div class="skel"></div><div class="skel"></div><div class="skel"></div>';return}
+  const list=exams.slice().sort((a,b)=>b.at-a.at);
+  $('#side').innerHTML=`<div class="row between"><h2>Your exams</h2><button class="btn pri" data-a="new">New exam</button></div>`+
+  (list.length?`<ul class="elist">${list.map((e,ix)=>{const n=exResults(e.id).length;return`<li class="rise" style="--i:${ix}"><button data-a="open" data-id="${esc(e.id)}" class="${e.id===cur?'on':''}"><b>${esc(e.title||'Untitled exam')}</b><span>${esc([e.subject,e.section].filter(Boolean).join(' · ')||'No subject yet')}</span><span>${e.items.length} items · ${examMax(e)} pts · ${n} paper${n===1?'':'s'}</span></button></li>`}).join('')}</ul>`:`<p class="mute">No exams yet. The red pen is resting.</p>`)}
+function renderMain(){
+  const m=$('#main');
+  if(!loaded){m.innerHTML='<div class="skel" style="height:56px;width:60%"></div><div class="skel" style="height:280px"></div>';return}
+  const ex=getEx(cur);
+  if(!ex){m.innerHTML=hero();return}
+  const n=exResults(ex.id).length;
+  const anim=animNext;animNext=false;
+  m.innerHTML=`<div class="exHead ${anim?'rise':''}"><button class="back" data-a="home">← All exams</button><p class="over">${esc([ex.subject,ex.section].filter(Boolean).join(' · ')||'Exam')}</p><h1 id="exTitle">${esc(ex.title||'Untitled exam')}</h1><p class="mute" id="exMeta">${metaLine(ex)}</p></div>
+  <nav class="tabs" role="tablist">${[['key','Answer key'],['check','Check papers'],['results',`Results (${n})`],['analysis','Item analysis']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" class="${tab===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</nav>
+  <div id="tabBody" class="${anim?'rise':''}" style="--i:1">${tab==='key'?keyTab(ex):tab==='check'?checkTab(ex):tab==='results'?resultsTab(ex):analysisTab(ex)}</div>`;
+  if(tab==='check'){renderQueue();renderReview()}}
+const metaLine=ex=>esc([ex.subject,ex.section].filter(Boolean).join(' · '))+(ex.subject||ex.section?' · ':'')+`${ex.items.length} items · ${examMax(ex)} points`;
+
+function hero(){const ans=[1,2,0,3,1,0,2],ok=[1,1,1,0,1,1,1];return`<section class="hero">
+  <div class="rise"><p class="over">Tsek ✓ · free exam checker</p><h1>Check a whole class of papers <em>before your coffee gets cold.</em></h1>
+  <p>Make the answer key once, print the answer sheet, then snap each student’s paper. Claude reads the answers, Tsek marks them, and you OK every score before it’s saved.</p>
+  <ol class="steps"><li class="rise" style="--i:1"><span>01.</span><div><b>Make the answer key.</b> <span class="mute">Multiple choice, true or false, identification, enumeration, and essays with a rubric.</span></div></li>
+  <li class="rise" style="--i:2"><span>02.</span><div><b>Print the sheet Tsek makes.</b> <span class="mute">Every paper looks the same, so reading them is easy.</span></div></li>
+  <li class="rise" style="--i:3"><span>03.</span><div><b>Snap, review, save.</b> <span class="mute">Scores, class MPS and an item analysis that shows what to reteach.</span></div></li></ol>
+  <div class="row rise" style="--i:4"><button class="btn pri big" data-a="new">Make my first exam</button><button class="btn big" data-a="demo">Try a sample exam</button></div></div>
+  <div class="sheetWrap rise" style="--i:2"><svg class="sheetArt" viewBox="0 0 300 380" role="img" aria-label="An answer sheet being checked: six right, one wrong, 18 out of 20">
+   <rect x="20" y="10" width="260" height="360" rx="22" style="fill:var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
+   <rect x="40" y="30" width="220" height="44" rx="12" style="fill:var(--warm)"/><path d="M56 52h70M140 52h30" style="stroke:var(--faint)" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+   <text class="sc" x="186" y="61" font-family="Inter Tight,sans-serif" font-weight="800" font-size="24" style="fill:var(--accent);transform-origin:220px 52px">18/20</text>
+   <g font-family="Inter Tight,sans-serif" font-weight="700" font-size="13" style="fill:var(--faint)">${ans.map((a,i)=>`<text x="44" y="${110+i*34}">${String(i+1).padStart(2,'0')}</text>${[0,1,2,3].map(j=>`<circle cx="${86+j*30}" cy="${105+i*34}" r="10" style="fill:${a===j?'var(--ink)':'none'};stroke:var(--faint)" stroke-width="1.5" opacity="${a===j?.9:.6}"/>`).join('')}`).join('')}</g>
+   <g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${ok.map((o,i)=>{const y=105+i*34,d=`${.6+i*.22}s`;return o?`<path class="ck" style="stroke:var(--mintI);animation-delay:${d}" d="M214 ${y}l7 8 16-18"/>`:`<path class="ck" style="stroke:var(--danger);animation-delay:${d}" d="M216 ${y-8}l16 16M232 ${y-8}l-16 16"/>`}).join('')}</g>
+   <path d="M44 350h120" style="stroke:var(--faint)" stroke-width="4" stroke-linecap="round" opacity=".35"/>
+  </svg></div></section>`}
+
+function keyTab(ex){
+  const rows=ex.items.map((it,i)=>{let key;
+    if(it.type==='mc'){const o=+it.opts||4;key=`<div class="row"><select data-k="${i}" aria-label="Answer for item ${i+1}"><option value="">—</option>${LET.slice(0,o).split('').map(l=>`<option ${it.key===l?'selected':''}>${l}</option>`).join('')}</select><select data-o="${i}" aria-label="Number of choices">${[2,3,4,5,6].map(c=>`<option value="${c}" ${o===c?'selected':''}>${c} choices</option>`).join('')}</select></div>`}
+    else if(it.type==='tf')key=`<select data-k="${i}" aria-label="Answer for item ${i+1}"><option value="">—</option><option value="T" ${it.key==='T'?'selected':''}>True</option><option value="F" ${it.key==='F'?'selected':''}>False</option></select>`;
+    else if(it.type==='id')key=`<input data-k="${i}" value="${esc(it.key)}" placeholder="answer | other accepted answer" aria-label="Answer for item ${i+1}">`;
+    else if(it.type==='enum')key=`<div class="keyCell"><textarea data-k="${i}" placeholder="All accepted answers, one per line" aria-label="Accepted answers for item ${i+1}">${esc(it.key)}</textarea><label>Student must give<input type="number" min="1" data-need="${i}" value="${esc(it.need||enumKeys(it).length||'')}"></label></div>`;
+    else key=`<div class="keyCell"><textarea data-q="${i}" placeholder="Question (Claude needs it to suggest a score)" aria-label="Question for item ${i+1}">${esc(it.q)}</textarea><textarea data-ru="${i}" placeholder="Rubric, e.g. 2 pts idea, 2 pts example, 1 pt clarity">${esc(it.rubric)}</textarea></div>`;
+    return`<tr><td class="num">${i+1}</td><td><select data-ty="${i}" aria-label="Type of item ${i+1}">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}" ${it.type===k?'selected':''}>${l}</option>`).join('')}</select></td><td>${key}</td><td><input type="number" min="0" step="0.5" data-p="${i}" value="${esc(it.pts)}" aria-label="Points" style="width:84px">${it.type==='enum'?'<small class="mute"> each</small>':''}</td><td><button class="x" data-delitem="${i}" aria-label="Remove item ${i+1}">×</button></td></tr>`}).join('');
+  const hasRes=exResults(ex.id).length;
+  return`<div style="display:grid;gap:16px">
+  <section class="card"><div class="g3"><label>Title<input data-f="title" value="${esc(ex.title)}" placeholder="e.g. Quarter 2 Summative Test"></label><label>Subject<input data-f="subject" value="${esc(ex.subject)}" placeholder="e.g. Science 6"></label><label>Grade and section<input data-f="section" value="${esc(ex.section)}" placeholder="e.g. 6 - Sampaguita"></label></div>
+  <label class="chk"><input type="checkbox" data-f="lenient" ${ex.lenient?'checked':''}> Accept small misspellings in identification and enumeration (flagged for you to check)</label></section>
+  <section class="card"><div class="row between"><h3>Items <span class="mute" id="itCount">${ex.items.length} items · ${examMax(ex)} points</span></h3><button class="btn" data-a="sheet" ${ex.items.length?'':'disabled'}>Download answer sheet</button></div>
+  ${hasRes?`<p class="warnBox">${hasRes} paper${hasRes>1?'s are':' is'} already checked. If you fix the key, those papers are re-marked on their own. Marks you changed by hand stay as they are.</p>`:''}
+  ${ex.items.length?`<div class="scroll"><table class="items stack"><thead><tr><th>#</th><th>Type</th><th>Answer key</th><th>Points</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="mute">No items yet. Add some below. The quickest way is to paste the key for a whole multiple-choice part.</p>`}
+  <div class="adders"><div><label>Add items<input type="number" id="addN" value="5" min="1" max="100"></label><label>Type<select id="addT">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label><button class="btn" data-a="add">Add</button></div>
+  <div><label>Paste a multiple-choice or true/false key<input id="pasteKey" placeholder="BCADB ACDBA  or  TFFTT"></label><button class="btn" data-a="paste">Add from key</button></div></div>
+  <p class="mute" style="margin:0">Open the downloaded sheet in any browser and press Print. Students shade or write on it, and the photo is checked the same way.</p></section>
+  <div class="row"><button class="btn dang" data-a="delExam">Delete this exam</button></div></div>`}
+
+function checkTab(ex){
+  if(!ex.items.length)return`<section class="card"><p style="margin:0">Add the answer key first, then come back here to check papers.</p><div><button class="btn pri" data-tab="key">Go to the answer key</button></div></section>`;
+  return`<div style="display:grid;gap:16px"><section class="card drop" id="dropZone"><h3>Check papers</h3>
+  <p>Lay each answer sheet flat in good light and take one photo per sheet. Claude reads the answers and Tsek marks them. Nothing is saved until you press Save.</p>
+  <div class="row">${sampleFn?`<button class="btn pri big" data-a="cam">Take a photo</button><button class="btn big" data-a="pick">Choose photos</button>`:''}<button class="btn ${sampleFn?'ghost':'pri big'}" data-a="manual">Type answers instead</button></div>
+  ${sampleFn?'':`<p class="warnBox">Reading photos needs Claude, which isn’t available here. Open this page on claude.ai while signed in to use it. Typing answers still works.</p>`}</section>
+  <div id="queue"></div><div id="review"></div></div>`}
+
+function renderQueue(){
+  const el=$('#queue');if(!el)return;const q=queue.filter(x=>x.examId===cur&&x.status!=='saved');
+  if(!q.length){el.innerHTML='';return}
+  const lab={wait:'Waiting…',read:'<span class="spin"></span> Reading…',ready:'✓ Ready to review',err:''};
+  el.innerHTML=`<div class="row between"><h3>Photos (${q.length})</h3>${q.some(x=>x.status==='err')?'<button class="btn" data-a="retry">Retry failed</button>':''}</div><div class="queue">${q.map(x=>`<button class="qi ${rev&&rev.qid===x.id?'on':''}" data-q="${x.id}" ${x.status==='ready'?'':'aria-disabled="true"'}><span class="ph"><img src="${esc(x.url)}" alt=""></span><small>${x.review?esc(x.review.name||'No name read'):'Photo'}</small><small class="${x.status==='err'?'err':x.status==='ready'?'rd':''}">${x.status==='err'?esc(x.err):lab[x.status]}</small></button>`).join('')}</div>`}
+
+const FLAG={unclear:'Hard to read. Check the photo.',near:'Close spelling. Accepted, but check.',multi:'More than one answer marked.',ai:'Claude’s suggested score.'};
+function renderReview(){
+  const el=$('#review');if(!el)return;if(!rev||rev.examId!==cur){el.innerHTML='';return}
+  const ex=getEx(rev.examId),mx=examMax(ex);
+  const rows=ex.items.map((it,i)=>{const r=rev.rows[i],m=itemMax(it);
+    const keyTxt=it.type==='enum'?enumKeys(it).join(', '):it.type==='essay'?(it.rubric||'(no rubric)'):it.type==='tf'?({T:'True',F:'False'}[it.key]||'—'):(it.key||'—');
+    return`<tr class="${r.flag?'fl':''}" id="rr${i}"><td class="num">${i+1}</td><td>${it.type==='essay'?`<textarea data-ra="${i}" aria-label="Student answer ${i+1}">${esc(r.ans)}</textarea>`:`<input data-ra="${i}" value="${esc(r.ans)}" aria-label="Student answer ${i+1}">`}<span class="flag" id="fl${i}">${r.flag?esc(FLAG[r.flag]||'')+(r.reason?' '+esc(r.reason):''):''}</span></td><td class="keyv">${esc(keyTxt)}</td><td id="mk${i}">${markCell(it,r,i,m)}</td></tr>`}).join('');
+  el.innerHTML=`<section class="card rev"><p class="over">${rev.rid?'Reviewing a saved paper':'Check this paper'}</p><div class="revTop"><div class="who"><label>Student name<input data-rv="name" value="${esc(rev.name)}" placeholder="Student name"></label><label>Section<input data-rv="section" value="${esc(rev.section)}"></label></div>
+  <div class="score" aria-live="polite"><b id="revTot">${fmt(revTotal())}</b><span>/ ${fmt(mx)}</span><small id="revPct">${pct(revTotal(),mx)}</small></div></div>
+  ${rev.url?`<details class="photo" ${innerWidth>700?'open':''}><summary>Show the photo</summary><img src="${esc(rev.url)}" alt="Photo of the student's answer sheet"></details>`:''}
+  <p class="mute" style="margin:0">Tap a mark to flip it. Fixing an answer re-marks it against the key. Yellow rows need a look.</p>
+  <div class="scroll"><table class="rtab"><thead><tr><th>#</th><th>Student’s answer</th><th>Key</th><th>Mark</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="row"><button class="btn pri big" data-a="saveRev">Save result ✓</button><button class="btn" data-a="skipRev">${rev.rid?'Cancel':'Discard this paper'}</button></div></section>`;
+  if(lastRev!==rev){lastRev=rev;el.firstElementChild.classList.add('rise');countUp($('#revTot'),revTotal())}}
+const markCell=(it,r,i,m)=>(it.type==='enum'||it.type==='essay')?`<div class="pe"><input type="number" min="0" max="${m}" step="0.5" data-pe="${i}" value="${fmt(r.earned)}" aria-label="Points for item ${i+1}"><span class="mute">/ ${fmt(m)}</span></div>`:`<button class="mk ${r.earned>0?'ok':'no'}" data-m="${i}" aria-label="Item ${i+1}: ${r.earned>0?'correct':'wrong'}. Tap to flip."><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="${r.earned>0?'M4 12.5l5 5L20 6':'M6 6l12 12M18 6L6 18'}"/></svg></button>`;
+function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const cs=['var(--accent)','var(--mintI)','var(--sandI)','var(--ink)'];for(let k=0;k<36;k++){const e=document.createElement('i');e.className='cf';e.style.cssText=`left:50%;top:40%;background:${cs[k%4]};--dx:${(Math.random()-.5)*620}px;--dy:${200+Math.random()*320}px;--r:${Math.random()*720}deg`;document.body.append(e);setTimeout(()=>e.remove(),1400)}}
+function countUp(el,to){if(!el||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/700),v=to*(1-Math.pow(1-k,4));el.textContent=fmt(Math.round(v*2)/2);if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+let lastRev=null;
+const revTotal=()=>rev.rows.reduce((s,r)=>s+(+r.earned||0),0);
+const fmt=n=>Number.isInteger(+n)?String(+n):(+n).toFixed(1);
+const pct=(a,b)=>b?Math.round(a/b*1000)/10+'%':'';
+function updRow(i){const ex=getEx(rev.examId),it=ex.items[i],r=rev.rows[i];$('#mk'+i).innerHTML=markCell(it,r,i,itemMax(it));$('#rr'+i).className=r.flag?'fl':'';$('#fl'+i).textContent=r.flag?FLAG[r.flag]+(r.reason?' '+r.reason:''):'';const t=revTotal();$('#revTot').textContent=fmt(t);$('#revPct').textContent=pct(t,examMax(ex))}
+
+/* ---------- results & analysis ---------- */
+const MASTERY=[[96,'Mastered'],[86,'Closely approximating mastery'],[66,'Moving towards mastery'],[35,'Average mastery'],[15,'Low mastery'],[5,'Very low mastery'],[0,'Absolutely no mastery']];
+function summary(ex){const rs=exResults(ex.id),mx=examMax(ex),s=rs.map(r=>r.total);if(!s.length)return null;const mean=s.reduce((a,b)=>a+b,0)/s.length,sd=Math.sqrt(s.reduce((a,b)=>a+(b-mean)**2,0)/s.length),mps=mx?mean/mx*100:0;return{n:s.length,mean,sd,mps,hi:Math.max(...s),lo:Math.min(...s),mx,lvl:MASTERY.find(([t])=>mps>=t)[1],pass:s.filter(v=>v/mx>=.75).length}}
+function resultsTab(ex){
+  const S=summary(ex);
+  if(!S)return`<section class="card"><p style="margin:0">No papers checked yet. Your stack is waiting. 📄</p><div><button class="btn pri" data-tab="check">Check papers</button></div></section>`;
+  const rs=exResults(ex.id).slice().sort(sortBy==='score'?(a,b)=>b.total-a.total:(a,b)=>String(a.name).localeCompare(String(b.name)));
+  return`<div style="display:grid;gap:16px"><div><p class="over">${S.n} paper${S.n>1?'s':''} checked</p><p class="verdict" style="margin-top:8px"><b>${S.pass} of ${S.n}</b> students scored 75% or higher. The class is at ${esc(S.lvl.toLowerCase())}.</p></div>
+  <div class="tiles"><div class="tile feat"><span>Class MPS</span><b>${S.mps.toFixed(1)}%</b><small>${esc(S.lvl)}</small></div><div class="tile"><span>Papers checked</span><b>${S.n}</b></div><div class="tile"><span>Mean score</span><b>${S.mean.toFixed(1)}</b><small>of ${fmt(S.mx)} · SD ${S.sd.toFixed(2)}</small></div><div class="tile"><span>Highest</span><b>${fmt(S.hi)}</b></div><div class="tile"><span>Lowest</span><b>${fmt(S.lo)}</b></div></div>
+  <section class="card"><div class="row between"><div class="row"><span class="mute">Sort:</span><button class="btn ${sortBy==='name'?'pri':''}" data-sort="name">Name</button><button class="btn ${sortBy==='score'?'pri':''}" data-sort="score">Score</button></div><div class="row"><button class="btn" data-a="csv">Download CSV</button><button class="btn" data-a="copy">Copy for Excel / Sheets</button></div></div>
+  <table class="stack"><thead><tr><th>Name</th><th>Section</th><th class="num">Score</th><th class="num">%</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>${esc(r.name||'Unnamed student')}</b></td><td>${esc(r.section)}</td><td class="num">${fmt(r.total)} / ${fmt(S.mx)}</td><td class="num">${pct(r.total,S.mx)}</td><td><div class="row"><button class="btn" data-edit="${esc(r.id)}">Review</button><button class="btn dang" data-delres="${esc(r.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></section></div>`}
+function itemStats(ex){
+  const rs=exResults(ex.id).slice().sort((a,b)=>b.total-a.total),n=rs.length,k=Math.max(1,Math.round(n*.27)),up=rs.slice(0,k),lo=rs.slice(-k);
+  const frac=(r,i)=>{const m=itemMax(ex.items[i]);return m?Math.min(1,(+(r.rows[i]?.earned)||0)/m):0};
+  const avg=(g,i)=>g.reduce((s,r)=>s+frac(r,i),0)/(g.length||1);
+  return ex.items.map((it,i)=>{const p=avg(rs,i),D=avg(up,i)-avg(lo,i);let opts=null;
+    if(it.type==='mc'||it.type==='tf'){opts={};for(const r of rs){let a=String(r.rows[i]?.ans||'').trim().toUpperCase();if(it.type==='tf')a=tfv(a);a=a||'blank';opts[a]=(opts[a]||0)+1}}
+    return{i,it,p,D,opts}})}
+const diffL=p=>p>.8?['Very easy','']:p>.6?['Easy','good']:p>.4?['Average','good']:p>.2?['Difficult','']:['Very difficult','bad'];
+const discL=d=>d>=.4?['Very good','good']:d>=.3?['Good','good']:d>=.2?['Fair, revise','']:['Poor, revise or drop','bad'];
+function analysisTab(ex){
+  const n=exResults(ex.id).length;
+  if(!n)return`<section class="card"><p style="margin:0">Item analysis appears once papers are checked.</p></section>`;
+  const st=itemStats(ex),least=st.slice().sort((a,b)=>a.p-b.p).slice(0,Math.min(5,st.length)).filter(s=>s.p<.75);
+  return`<div style="display:grid;gap:16px"><p class="verdict">${least.length?`Least mastered: <b>item${least.length>1?'s':''} ${least.map(s=>s.i+1).join(', ')}</b>. Fewer than 75% of the class got ${least.length>1?'these':'this'} right, so ${least.length>1?'they’re':'it’s'} worth reteaching.`:'Every item was answered correctly by at least 75% of the class.'}</p>
+  ${n<10?`<p class="warnBox">Only ${n} paper${n>1?'s':''} so far. Discrimination is more reliable with 10 or more.</p>`:''}
+  <section class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Key</th><th>Got it right</th><th>Difficulty</th><th>Discrimination</th><th>Answers given</th></tr></thead><tbody>${st.map(s=>{const [dl1,dc]=diffL(s.p),[ds,dsc]=discL(s.D);const key=s.it.type==='mc'?s.it.key:s.it.type==='tf'?s.it.key:'';
+    return`<tr><td class="num">${s.i+1}</td><td>${esc(key||TYPES[s.it.type])}</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar ${s.p<.5?'low':''}" style="flex:1"><i style="width:${(s.p*100).toFixed(0)}%"></i></div><span class="num">${(s.p*100).toFixed(0)}%</span></div></td><td><span class="lab ${dc}">${dl1}</span></td><td><span class="lab ${dsc}">${ds}</span> <span class="mute num">${s.D.toFixed(2)}</span></td><td class="opts">${s.opts?Object.entries(s.opts).sort().map(([o,c])=>o===key?`<b>${esc(o)} ${c}</b>`:`${esc(o)} ${c}`).join(' · '):''}</td></tr>`}).join('')}</tbody></table></div>
+  <p class="mute" style="margin:0">Difficulty is the share who got the item right. Discrimination compares the top 27% of scorers with the bottom 27%. A low or negative value means strong students missed it, so check the key or how the item is worded.</p></section></div>`}
+
+/* ---------- actions ---------- */
+function newExam(){const ex={id:newId('e'),title:'',subject:'',section:'',lenient:true,at:Date.now(),items:[]};exams.push(ex);put('exams',ex);cur=ex.id;tab='key';render();setTimeout(()=>$('[data-f=title]')?.focus(),50)}
+const blank=t=>({type:t,key:t==='tf'?'':'',pts:1,opts:4,need:'',q:'',rubric:''});
+let saveT,rsT;
+function touch(ex,structural){ex.at=Date.now();put('exams',ex);if(exResults(ex.id).length){clearTimeout(rsT);rsT=setTimeout(()=>rescore(ex),800)}
+  if(structural)render();else{const c=$('#itCount');if(c)c.textContent=`${ex.items.length} items · ${examMax(ex)} points`;const t=$('#exTitle');if(t)t.textContent=ex.title||'Untitled exam';const m=$('#exMeta');if(m)m.innerHTML=metaLine(ex);clearTimeout(saveT);saveT=setTimeout(renderSide,400)}}
+
+function sheetHTML(ex){
+  const it=ex.items.map((it,i)=>{const n=i+1;
+    if(it.type==='mc')return`<div class="it"><b>${n}.</b>${LET.slice(0,+it.opts||4).split('').map(l=>`<span class="b">${l}</span>`).join('')}</div>`;
+    if(it.type==='tf')return`<div class="it"><b>${n}.</b><span class="b">T</span><span class="b">F</span></div>`;
+    if(it.type==='id')return`<div class="it h"><b>${n}.</b><span class="ln"></span></div>`;
+    if(it.type==='enum'){const k=+it.need||enumKeys(it).length||3;return`<div class="it w"><b>${n}.</b><div class="en">${Array.from({length:k},(_,j)=>`<span>${String.fromCharCode(97+j)}.</span><span class="ln"></span>`).join('')}</div></div>`}
+    return`<div class="it w es"><b>${n}.</b><div style="flex:1"><div class="q">${esc(it.q)} <i>(${fmt(it.pts)} pts)</i></div><div class="box"></div></div></div>`}).join('');
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Answer sheet - ${esc(ex.title)}</title><style>
+@page{size:A4;margin:14mm}body{font:12pt/1.4 Arial,sans-serif;color:#000;margin:0 auto;max-width:190mm}h1{font-size:16pt;margin:0 0 2mm}p{margin:0 0 4mm}
+.hd{display:grid;grid-template-columns:2fr 1fr;gap:3mm 6mm;border:1.5px solid #000;padding:4mm;margin-bottom:5mm}.hd div{border-bottom:1px solid #000;padding-top:5mm;font-size:10pt}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm 3mm}.it{display:flex;align-items:center;gap:1.6mm;break-inside:avoid}.it b{min-width:8mm;text-align:right}
+.b{width:7mm;height:7mm;border:1.2px solid #000;border-radius:50%;display:inline-grid;place-items:center;font-size:8pt;color:#888}
+.h{grid-column:span 2}.w{grid-column:1/-1;align-items:flex-start}.ln{flex:1;border-bottom:1px solid #000;height:7mm}.en{flex:1;display:grid;grid-template-columns:6mm 1fr;gap:2mm}
+.q{margin-bottom:2mm}.box{border:1px solid #000;height:45mm}.ft{margin-top:6mm;font-size:9pt;color:#555;display:flex;justify-content:space-between}
+button{font-size:14pt;padding:8px 18px;margin-bottom:6mm}@media print{button{display:none}}</style></head><body>
+<button onclick="print()">Print this sheet</button>
+<h1>${esc(ex.title||'Answer sheet')}</h1><p>${esc([ex.subject,ex.section].filter(Boolean).join(' · '))}</p>
+<div class="hd"><div>Name:</div><div>Score: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; / ${fmt(examMax(ex))}</div><div>Grade and section:</div><div>Date:</div></div>
+<p><b>Directions:</b> Shade the circle of your answer completely. Write clearly on the lines. If you change an answer, erase it cleanly or cross it out.</p>
+<div class="g">${it}</div><div class="ft"><span>${ex.items.length} items</span><span>Code ${esc(ex.id.slice(-6).toUpperCase())}</span></div></body></html>`}
+
+async function save(name,data){
+  if(dl){try{await dl.save({filename:name,data});toast('✓ Saved '+name)}catch(e){if(e?.code!=='declined')toast(e?.code==='host_unavailable'?'Open this on a computer or in a browser to save files':'Couldn’t save the file')}return}
+  try{const u=URL.createObjectURL(new Blob([data],{type:name.endsWith('.csv')?'text/csv':'text/html'})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('✓ Saved '+name)}catch{toast('Couldn’t save the file here')}}
+function table(ex){const rs=exResults(ex.id).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));return[['Name','Section','Score','Total','Percent',...ex.items.map((_,i)=>'Item '+(i+1))],...rs.map(r=>[r.name,r.section,fmt(r.total),fmt(examMax(ex)),pct(r.total,examMax(ex)),...ex.items.map((_,i)=>fmt(r.rows[i]?.earned||0))])]}
+const fileName=ex=>(ex.title||'exam').replace(/[^\w\- ]+/g,'').trim().slice(0,60)||'exam';
+
+/* ---------- photo reading ---------- */
+async function prep(file){
+  let bmp;try{bmp=await createImageBitmap(file)}catch{throw new Error('Can’t open this photo type. Use JPG or PNG.')}
+  const k=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Couldn’t prepare the photo')),'image/jpeg',.86))}
+function prompt(ex){
+  const spec=ex.items.map((it,i)=>{const n=i+1;
+    if(it.type==='mc')return`${n}: multiple choice, options ${LET.slice(0,+it.opts||4).split('').join('/')}`;
+    if(it.type==='tf')return`${n}: true or false`;
+    if(it.type==='id')return`${n}: identification (a written word or short phrase)`;
+    if(it.type==='enum')return`${n}: enumeration, up to ${+it.need||enumKeys(it).length} short written answers (give an array of strings)`;
+    return`${n}: essay worth ${itemMax(it)} points. Question: ${it.q||'(not given)'}. Rubric: ${it.rubric||'(none; judge completeness and correctness)'}`}).join('\n');
+  return`You are helping a teacher check one student's paper answer sheet. Read the photo and transcribe what the STUDENT marked or wrote. Do not correct their answers or spelling.
+Items on this test:
+${spec}
+Rules:
+- Multiple choice: give the letter that is shaded, circled, or written. If two or more are marked, give them all like "A,C". If one was erased or crossed out, use the final answer.
+- True or false: give "T" or "F" (Tama = T, Mali = F, a check mark = T, a cross = F).
+- Blank item: answer "". If you can't read an item well, give your best guess and set "unclear": true.
+- Essay: transcribe in at most 60 words, then give "score" (a number from 0 to the item's points) using the rubric and a one-sentence "reason".
+- Also read the student's name and grade/section from the top of the sheet ("" if missing).
+Reply with JSON only, no other text:
+{"name":"","section":"","answers":[{"n":1,"answer":"B","unclear":false}]}`}
+function parseJSON(t){const s=String(t||''),a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('Claude’s reply couldn’t be read');return JSON.parse(s.slice(a,b+1))}
+function makeReview(ex,out,q){
+  const by={};for(const a of out?.answers||[])by[+a.n]=a;
+  const rows=ex.items.map((it,i)=>{const o=by[i+1]||{};let ans=o.answer??'';if(Array.isArray(ans))ans=ans.join(', ');
+    const r={ans:String(ans),ai:it.type==='essay'&&o.score!=null&&!isNaN(+o.score)?+o.score:null,reason:it.type==='essay'?String(o.reason||''):'',over:false};
+    const s=auto(it,r.ans,ex.lenient,r);r.earned=s.earned;r.flag=o.unclear?'unclear':s.flag;return r});
+  return{qid:q?.id,examId:ex.id,name:String(out?.name||''),section:String(out?.section||ex.section||''),url:q?.url||'',rows}}
+async function pump(){
+  if(pumping)return;pumping=true;
+  try{for(;;){const q=queue.find(x=>x.status==='wait');if(!q)break;q.status='read';renderQueue();
+    try{const ex=getEx(q.examId);if(!ex)throw new Error('Exam was deleted');const blob=await prep(q.file);
+      const lim=await Promise.resolve(sampleFn.limits?.()).catch(()=>null);if(lim&&lim.images===false)throw new Error('Photos can’t be sent to Claude here');
+      const r=await sampleFn(prompt(ex),{images:[blob],modelTier:'default'});q.review=makeReview(ex,parseJSON(r.text),q);q.status='ready';
+      if(!rev&&cur===q.examId){rev=q.review;renderReview()}}
+    catch(e){q.status='err';q.err=e?.code==='rate_limited'?'Claude is busy. Wait a minute, then retry.':e?.code==='not_granted'?'Claude access was not allowed':(e?.message||'Couldn’t read it');if(e?.code==='rate_limited'){queue.filter(x=>x.status==='wait').forEach(x=>{x.status='err';x.err='Waiting. Press Retry.'})}}
+    renderQueue()}}finally{pumping=false}}
+function addFiles(files){const ex=getEx(cur);if(!ex||!files?.length)return;for(const f of files){if(!f.type.startsWith('image/'))continue;queue.push({id:newId('q'),examId:ex.id,file:f,url:URL.createObjectURL(f),status:'wait'})}renderQueue();pump()}
+function nextReview(){const q=queue.find(x=>x.examId===cur&&x.status==='ready'&&x.review);rev=q?q.review:null}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;const d=t.dataset,ex=getEx(cur);
+  if(d.tab){tab=d.tab;animNext=true;renderMain();return}
+  if(d.sort){sortBy=d.sort;renderMain();return}
+  if(d.q&&t.classList.contains('qi')){const q=queue.find(x=>x.id===d.q);if(q?.status==='ready'){rev=q.review;renderQueue();renderReview();$('#review').scrollIntoView({behavior:'smooth'})}return}
+  if(d.m!=null){const i=+d.m,it=ex.items[i],r=rev.rows[i];r.earned=r.earned>0?0:itemMax(it);r.over=true;r.flag='';updRow(i);return}
+  if(d.delitem!=null){const i=+d.delitem;ex.items.splice(i,1);for(const r of exResults(ex.id)){r.rows.splice(i,1)}touch(ex,true);return}
+  if(d.edit){const r=results.find(x=>x.id===d.edit);rev={rid:r.id,at:r.at,examId:r.examId,name:r.name,section:r.section,url:'',rows:getEx(r.examId).items.map((_,i)=>({...(r.rows[i]||{ans:'',earned:0})}))};tab='check';renderMain();$('#review')?.scrollIntoView();return}
+  if(d.delres){if(t.dataset.sure){results=results.filter(x=>x.id!==d.delres);drop('results',d.delres);render()}else{t.dataset.sure=1;t.textContent='Tap again to delete';setTimeout(()=>{if(t.isConnected){delete t.dataset.sure;t.textContent='Delete'}},4000)}return}
+  switch(d.a){
+    case'new':newExam();break;
+    case'open':animNext=true;cur=d.id;tab=exResults(cur).length?'results':'key';rev=null;nextReview();render();scrollTo(0,0);break;
+    case'home':animNext=true;cur=null;render();break;
+    case'demo':demo();break;
+    case'add':{const n=Math.min(100,Math.max(1,+$('#addN').value||1)),ty=$('#addT').value;for(let k=0;k<n;k++)ex.items.push(blank(ty));touch(ex,true);break}
+    case'paste':{const s=$('#pasteKey').value.toUpperCase().replace(/[^A-HTF]/g,'');if(!s){toast('Type letters like ABCD or TF');break}const isTF=/^[TF]+$/.test(s);for(const ch of s){const it=blank(isTF?'tf':'mc');it.key=ch;if(!isTF)it.opts=Math.max(4,LET.indexOf(ch)+1);ex.items.push(it)}touch(ex,true);toast(`Added ${s.length} items`);break}
+    case'sheet':save(`Answer sheet - ${fileName(ex)}.html`,sheetHTML(ex));break;
+    case'delExam':if(t.dataset.sure){exams=exams.filter(x=>x.id!==ex.id);drop('exams',ex.id);for(const r of exResults(ex.id))drop('results',r.id);results=results.filter(r=>r.examId!==ex.id);cur=null;rev=null;render();toast('Exam deleted')}else{t.dataset.sure=1;t.textContent='Tap again to delete this exam and its results';setTimeout(()=>{if(t.isConnected){delete t.dataset.sure;t.textContent='Delete this exam'}},4000)}break;
+    case'cam':$('#fCam').click();break;
+    case'pick':$('#fPick').click();break;
+    case'manual':rev=makeReview(ex,{},null);renderQueue();renderReview();setTimeout(()=>$('[data-rv=name]')?.focus(),50);break;
+    case'retry':queue.filter(x=>x.status==='err'&&x.examId===cur).forEach(x=>x.status='wait');pump();break;
+    case'saveRev':{const mx=examMax(ex),res={id:rev.rid||newId('r'),examId:ex.id,name:rev.name.trim()||'Unnamed student',section:rev.section.trim(),at:rev.at||Date.now(),rows:rev.rows.map(r=>({ans:r.ans,earned:+r.earned||0,over:!!r.over,flag:r.flag||'',ai:r.ai??null,reason:r.reason||''})),total:revTotal(),max:mx};
+      const i=results.findIndex(x=>x.id===res.id);if(i>=0)results[i]=res;else results.push(res);put('results',res);
+      const q=queue.find(x=>x.id===rev.qid);if(q){q.status='saved';URL.revokeObjectURL(q.url)}
+      if(res.total>=mx&&mx>0){confetti();toast(`Perfect score for ${res.name}! 🎉`)}else toast(`✓ Saved ${res.name}: ${fmt(res.total)} / ${fmt(mx)}`);
+      if(!queue.some(x=>x.examId===ex.id&&(x.status==='ready'||x.status==='wait'||x.status==='read'))&&rev?.qid)setTimeout(()=>toast('All caught up ✓ Merienda time.'),1800);const wasEdit=!!rev.rid;nextReview();if(wasEdit){tab='results';rev=null}renderSide();renderMain();break}
+    case'skipRev':{const q=queue.find(x=>x.id===rev.qid);const wasEdit=!!rev.rid;if(q){q.status='saved';URL.revokeObjectURL(q.url)}nextReview();if(wasEdit){tab='results';rev=null;renderMain()}else{renderQueue();renderReview()}break}
+    case'csv':save(`Results - ${fileName(ex)}.csv`,table(ex).map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n'));break;
+    case'copy':navigator.clipboard.writeText(table(ex).map(r=>r.join('\t')).join('\n')).then(()=>toast('Copied. Paste it into Excel or Google Sheets.'),()=>toast('Couldn’t copy here'));break;
+    case'import':{for(const x of importable.exams||[])if(!getEx(x.id)){exams.push(x);put('exams',x)}for(const r of importable.results||[])if(!results.find(y=>y.id===r.id)){results.push(r);put('results',r)}importable=null;$('#note').hidden=true;render();toast('Moved to your account');break}
+  }});
+document.addEventListener('input',e=>{
+  const t=e.target,d=t.dataset,ex=getEx(cur);if(!ex)return;
+  if(d.f){ex[d.f]=t.type==='checkbox'?t.checked:t.value;touch(ex,false);return}
+  if(d.k!=null){ex.items[+d.k].key=t.value;touch(ex,false);return}
+  if(d.p!=null){ex.items[+d.p].pts=t.value===''?'':+t.value;touch(ex,false);return}
+  if(d.o!=null){ex.items[+d.o].opts=+t.value;touch(ex,true);return}
+  if(d.need!=null){ex.items[+d.need].need=t.value===''?'':+t.value;touch(ex,false);return}
+  if(d.q!=null&&t.tagName==='TEXTAREA'){ex.items[+d.q].q=t.value;touch(ex,false);return}
+  if(d.ru!=null){ex.items[+d.ru].rubric=t.value;touch(ex,false);return}
+  if(d.ty!=null){const it=ex.items[+d.ty];Object.assign(it,blank(t.value),{pts:it.pts});touch(ex,true);return}
+  if(d.rv){rev[d.rv]=t.value;return}
+  if(d.ra!=null){const i=+d.ra,r=rev.rows[i];r.ans=t.value;if(!r.over||ex.items[i].type!=='essay'){const s=auto(ex.items[i],r.ans,ex.lenient,r);r.earned=s.earned;r.flag=s.flag;r.over=false}updRow(i);return}
+  if(d.pe!=null){const i=+d.pe,r=rev.rows[i];r.earned=Math.max(0,Math.min(itemMax(ex.items[i]),+t.value||0));r.over=true;if(r.flag==='ai')r.flag='';const tot=revTotal();$('#revTot').textContent=fmt(tot);$('#revPct').textContent=pct(tot,examMax(ex));$('#rr'+i).className=r.flag?'fl':'';return}});
+for(const id of['fCam','fPick'])$('#'+id).addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+document.addEventListener('dragover',e=>{const z=e.target.closest?.('#dropZone');if(z){e.preventDefault();z.classList.add('over')}});
+document.addEventListener('dragleave',e=>e.target.closest?.('#dropZone')?.classList.remove('over'));
+document.addEventListener('drop',e=>{const z=e.target.closest?.('#dropZone');if(!z)return;e.preventDefault();z.classList.remove('over');if(sampleFn)addFiles([...e.dataTransfer.files]);else toast('Photo reading isn’t available here')});
+
+/* ---------- sample exam (made on request, labelled as sample) ---------- */
+function demo(){
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const ex={id:newId('e'),title:'Sample: Science 6 Plants Quiz',subject:'Science 6',section:'6 - Sampaguita',lenient:true,at:Date.now(),items:[]};
+  'BCADBACDBA'.split('').forEach(k=>ex.items.push({...blank('mc'),key:k}));
+  'TFTTF'.split('').forEach(k=>ex.items.push({...blank('tf'),key:k}));
+  [['photosynthesis'],['chlorophyll'],['stomata|stoma']].forEach(([k])=>ex.items.push({...blank('id'),key:k}));
+  ex.items.push({...blank('enum'),key:'petal\nsepal\nstamen\npistil',need:3});
+  ex.items.push({...blank('essay'),pts:5,q:'Why are green plants important to animals?',rubric:'2 pts: plants make food/oxygen; 2 pts: a clear example; 1 pt: clear writing'});
+  const names=['Andrea Santos','Miguel Reyes','Bea Villanueva','Carlo Mendoza','Jasmine Cruz','Paolo Garcia','Trisha Bautista','Kyle Ramos','Nicole Aquino','Joshua Dela Cruz','Angel Fernandez','Mark Navarro','Sofia Castillo','Ivan Torres'];
+  const hard=[.9,.8,.55,.85,.4,.9,.75,.3,.8,.65,.9,.6,.85,.7,.5,.8,.6,.45,.6,.5];
+  exams.push(ex);put('exams',ex);
+  for(const nm of names){const ab=.35+rnd()*.6,rows=ex.items.map((it,i)=>{const ok=rnd()<ab*hard[i]*1.35;let ans='',ai=null;
+      if(it.type==='mc')ans=ok?it.key:LET[(LET.indexOf(it.key)+1+Math.floor(rnd()*3))%4];
+      else if(it.type==='tf')ans=ok?it.key:(it.key==='T'?'F':'T');
+      else if(it.type==='id')ans=ok?it.key.split('|')[0]:['','leaf','roots','sunlight'][Math.floor(rnd()*4)];
+      else if(it.type==='enum')ans=enumKeys(it).slice(0,ok?3:1+Math.floor(rnd()*2)).join(', ');
+      else{ai=Math.round(ab*5);ans='Plants give oxygen and food to animals.'}
+      const r={ans,ai,reason:ai!=null?'Sample score':'',over:false};const s=auto(it,ans,true,r);return{...r,earned:s.earned,flag:s.flag}});
+    const res={id:newId('r'),examId:ex.id,name:nm,section:ex.section,at:Date.now(),rows,total:rows.reduce((s,r)=>s+r.earned,0),max:examMax(ex)};results.push(res);put('results',res)}
+  cur=ex.id;tab='results';render();toast('Sample exam added with 14 made-up papers. Delete it anytime.')}
+
+/* ---------- start ---------- */
+async function boot(){
+  render();
+  let db=null,user=null;
+  if(window.claude?.use){
+    claude.use('sample').then(s=>{sampleFn=s;if(cur&&tab==='check')renderMain()}).catch(()=>{});
+    claude.use('downloads').then(x=>{dl=x;if(cur&&tab==='results')renderMain()}).catch(()=>{});
+    const wait=ms=>new Promise(r=>setTimeout(()=>r(null),ms));
+    db=await Promise.race([claude.use('db').catch(()=>null),wait(15000)]);
+    if(db)user=await Promise.race([claude.use('user').catch(()=>null),wait(8000)]);
+    if(db&&user){try{UID=await user.id();DB=db;
+      const [a,b]=await Promise.race([Promise.all([col('exams').get(),col('results').get()]),new Promise((_,no)=>setTimeout(()=>no(new Error('timed out')),10000))]);
+      exams=a.docs.map(x=>({...x.data()}));results=b.docs.map(x=>({...x.data()}));mode='cloud'}
+    catch(e){DB=null;note('Couldn’t reach your saved exams, so this visit saves in this browser only. Reload to try again.')}}}
+  const L=lsLoad();
+  if(mode!=='cloud'){exams=L.exams||[];results=L.results||[]}
+  else{const extra=(L.exams||[]).filter(x=>!exams.find(y=>y.id===x.id));if(extra.length){importable=L;try{localStorage.setItem(LS+'.backup',JSON.stringify(L))}catch{}note(`${extra.length} exam${extra.length>1?'s are':' is'} saved only in this browser.`,'<button class="btn" data-a="import">Move to my account</button>')}else lsSave()}
+  loaded=true;render()}
+boot();
+}
+</script>
+</body>
+</html>
