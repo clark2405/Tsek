@@ -31,7 +31,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm --prefix frontend ci
-      - run: VITE_BASE_PATH=/tsek/ npm --prefix frontend run build
+      # Pages paths are case-sensitive: use the repo's exact name ("/Tsek/").
+      - run: VITE_BASE_PATH=/${{ github.event.repository.name }}/ npm --prefix frontend run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

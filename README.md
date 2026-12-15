@@ -6,7 +6,7 @@ Make an answer key, print the answer sheet Tsek generates, then photograph each
 student's paper. Claude reads the answers, Tsek marks them against the key, and
 the teacher confirms every score before it is saved.
 
-**Try it:** [clark2405.github.io/tsek](https://clark2405.github.io/tsek). The
+**Try it:** [clark2405.github.io/Tsek](https://clark2405.github.io/Tsek/). The
 public demo has no photo reading and saves only in your browser. For the full
 version, open Tsek as a Claude artifact (see below).
 

@@ -1,5 +1,5 @@
 /**
- * The path the site is served under: "/" locally, "/tsek" on GitHub Pages
+ * The path the site is served under: "/" locally, "/Tsek" on GitHub Pages
  * (set at build time with VITE_BASE_PATH). The browser router and the
  * prerender must both use it, or prerendered links miss the prefix.
  */
