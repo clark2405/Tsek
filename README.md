@@ -28,18 +28,23 @@ version, open Tsek as a Claude artifact (see below).
 
 ## How it runs
 
-Tsek is a single self-contained `index.html`, built to run as a
-[Claude artifact](https://claude.ai). Inside Claude it uses:
+The web app in [`frontend/`](frontend/) is built with Vite, React, and TypeScript,
+with static prerendering for `/`, `/login`, `/privacy`, `/terms`, and `/404`.
+Guest mode works offline in the browser (`localStorage`), and sign-in / onboarding
+integrate with Supabase Auth (with a local preview fallback when `.env` keys are unset).
+
+Photo reading isn't in the web app yet: it arrives with the backend in Phase 3.
+Until then, teachers type answers in. Without Supabase keys (as on the GitHub
+Pages demo) there are no real accounts, and everything is saved in that browser only.
+
+The original single-file [Claude artifact](https://claude.ai) build is preserved at
+[`frontend/legacy/index.html`](frontend/legacy/index.html). Inside Claude it uses:
 
 | Capability  | Used for                                                  |
 |-------------|-----------------------------------------------------------|
 | `db` + `user` | Exams and results, stored privately per teacher         |
 | `sample`    | Reading answer-sheet photos (and suggesting essay scores) |
 | `downloads` | Answer sheets and CSV exports                             |
-
-Opened on its own in a browser, it still works for typing answers in, results,
-and item analysis, and saves to that browser's `localStorage`. Photo reading
-needs Claude.
 
 ## Layout
 
@@ -55,6 +60,23 @@ chips, bento stat tiles, slim list rows, the floating action button, and
 OweMe's motion tokens. See [`.claude/skills/offbrand-design/SKILL.md`](.claude/skills/offbrand-design/SKILL.md).
 §7 maps every Tsek component to the OweMe file it comes from.
 
+## Project layout
+
+| Folder | What's in it |
+|---|---|
+| [`frontend/`](frontend/) | The web app the teacher uses |
+| [`backend/`](backend/) | API server and database (planned) |
+| [`agents/`](agents/) | The prompts Tsek sends to Claude |
+| [`documents/`](documents/) | Plans and design notes. Start with [`PLAN.md`](documents/PLAN.md) |
+
 ## Develop
 
-No build step. Edit `index.html` and open it in a browser.
+From the repository root:
+
+```sh
+npm run dev      # Start Vite dev server
+npm test         # Run Vitest unit, flow, and SSR hydration tests
+npm run build    # Typecheck, build client + SSR bundles, and prerender static routes
+```
+
+See [`documents/PLAN.md`](documents/PLAN.md) for the roadmap.

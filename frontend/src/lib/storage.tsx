@@ -1,0 +1,349 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { SyncState } from '../components/Chip';
+import { newId, removeItemAt, rescore } from '../core/scoring';
+import { createSampleExam } from '../core/sample';
+import type { Exam, ExamResult } from '../core/types';
+import { useAuth } from './auth';
+
+export const GUEST_LS_KEY = 'tsek.v1';
+export const GUEST_BACKUP_KEY = 'tsek.v1.backup';
+
+interface StoredBundle {
+  exams?: Exam[];
+  results?: ExamResult[];
+}
+
+export interface ClaudeSampleService {
+  (prompt: string, opts: { images: Blob[]; modelTier: string }): Promise<{ text: string }>;
+  limits?: () => Promise<{ images?: boolean }> | { images?: boolean };
+}
+
+export interface ClaudeDownloadService {
+  save: (opts: { filename: string; data: string }) => Promise<void>;
+}
+
+declare global {
+  interface Window {
+    claude?: {
+      use?: (cap: string) => Promise<unknown>;
+    };
+  }
+}
+
+function readBundle(key: string): { exams: Exam[]; results: ExamResult[] } {
+  if (typeof window === 'undefined') return { exams: [], results: [] };
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { exams: [], results: [] };
+    const parsed = JSON.parse(raw) as StoredBundle;
+    return {
+      exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+      results: Array.isArray(parsed.results) ? parsed.results : [],
+    };
+  } catch {
+    return { exams: [], results: [] };
+  }
+}
+
+function writeBundle(key: string, exams: Exam[], results: ExamResult[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify({ exams, results }));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+interface StoreContextValue {
+  exams: Exam[];
+  results: ExamResult[];
+  loaded: boolean;
+  isOnline: boolean;
+  syncState: SyncState;
+  importableGuestData: { exams: Exam[]; results: ExamResult[] } | null;
+  sampleService: ClaudeSampleService | null;
+  downloadService: ClaudeDownloadService | null;
+  getExam: (id?: string | null) => Exam | undefined;
+  getExamResults: (examId: string) => ExamResult[];
+  createExam: (defaults?: { section?: string }) => Exam;
+  updateExam: (exam: Exam, shouldRescore?: boolean) => void;
+  removeExamItem: (exam: Exam, index: number) => void;
+  deleteExam: (examId: string) => void;
+  saveResult: (result: ExamResult) => void;
+  deleteResult: (resultId: string) => void;
+  addSampleExam: () => { exam: Exam; results: ExamResult[] };
+  importGuestWork: () => { importedExams: number; importedResults: number };
+}
+
+const StoreContext = createContext<StoreContextValue>({
+  exams: [],
+  results: [],
+  loaded: false,
+  isOnline: true,
+  syncState: 'browser',
+  importableGuestData: null,
+  sampleService: null,
+  downloadService: null,
+  getExam: () => undefined,
+  getExamResults: () => [],
+  createExam: () => ({
+    id: '',
+    title: '',
+    subject: '',
+    section: '',
+    lenient: true,
+    at: 0,
+    items: [],
+  }),
+  updateExam: () => {},
+  removeExamItem: () => {},
+  deleteExam: () => {},
+  saveResult: () => {},
+  deleteResult: () => {},
+  addSampleExam: () => createSampleExam(),
+  importGuestWork: () => ({ importedExams: 0, importedResults: 0 }),
+});
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const { status, user } = useAuth();
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [results, setResults] = useState<ExamResult[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof window === 'undefined' ? true : window.navigator.onLine !== false
+  );
+  const [importableGuestData, setImportableGuestData] = useState<{
+    exams: Exam[];
+    results: ExamResult[];
+  } | null>(null);
+  const [sampleService, setSampleService] = useState<ClaudeSampleService | null>(null);
+  const [downloadService, setDownloadService] = useState<ClaudeDownloadService | null>(null);
+
+  const examsRef = React.useRef<Exam[]>([]);
+  const resultsRef = React.useRef<ExamResult[]>([]);
+
+  const storageKey = useMemo(() => {
+    if (status === 'authenticated' && user) {
+      return `tsek.account.${user.id}.v1`;
+    }
+    return GUEST_LS_KEY;
+  }, [status, user]);
+
+  // Detect optional Claude artifact host capabilities (legacy compat)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.claude?.use) return;
+    window.claude
+      .use('sample')
+      .then((s) => setSampleService(() => s as ClaudeSampleService))
+      .catch(() => {});
+    window.claude
+      .use('downloads')
+      .then((d) => setDownloadService(d as ClaudeDownloadService))
+      .catch(() => {});
+  }, []);
+
+  // Track online / offline transitions
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Load exams & results whenever auth state settles or switches
+  useEffect(() => {
+    if (status === 'loading') return;
+    const data = readBundle(storageKey);
+    examsRef.current = data.exams;
+    resultsRef.current = data.results;
+    setExams(data.exams);
+    setResults(data.results);
+
+    if (status === 'authenticated' && user) {
+      const guest = readBundle(GUEST_LS_KEY);
+      const existingExamIds = new Set(data.exams.map((e) => e.id));
+      const extraExams = guest.exams.filter((e) => !existingExamIds.has(e.id));
+      if (extraExams.length > 0) {
+        setImportableGuestData(guest);
+      } else {
+        setImportableGuestData(null);
+      }
+    } else {
+      setImportableGuestData(null);
+    }
+
+    setLoaded(true);
+  }, [status, user, storageKey]);
+
+  const persist = useCallback(
+    (nextExams: Exam[], nextResults: ExamResult[]) => {
+      examsRef.current = nextExams;
+      resultsRef.current = nextResults;
+      if (status === 'loading') return;
+      writeBundle(storageKey, nextExams, nextResults);
+    },
+    [status, storageKey]
+  );
+
+  const getExam = useCallback(
+    (id?: string | null) => exams.find((e) => e.id === id),
+    [exams]
+  );
+
+  const getExamResults = useCallback(
+    (examId: string) => results.filter((r) => r.examId === examId),
+    [results]
+  );
+
+  const createExam = useCallback(
+    (defaults?: { section?: string }): Exam => {
+      const ex: Exam = {
+        id: newId('e'),
+        title: '',
+        subject: '',
+        section: defaults?.section || '',
+        lenient: true,
+        at: Date.now(),
+        items: [],
+      };
+      const nextExams = [...examsRef.current, ex];
+      setExams(nextExams);
+      persist(nextExams, resultsRef.current);
+      return ex;
+    },
+    [persist]
+  );
+
+  const updateExam = useCallback(
+    (updatedExam: Exam, shouldRescore = false) => {
+      const stamped = { ...updatedExam, at: Date.now() };
+      const nextExams = examsRef.current.map((e) => (e.id === stamped.id ? stamped : e));
+      let nextResults = resultsRef.current;
+      if (shouldRescore) {
+        nextResults = rescore(stamped, resultsRef.current).results;
+        setResults(nextResults);
+      }
+      setExams(nextExams);
+      persist(nextExams, nextResults);
+    },
+    [persist]
+  );
+
+  const removeExamItem = useCallback(
+    (exam: Exam, index: number) => {
+      const next = removeItemAt({ ...exam, at: Date.now() }, resultsRef.current, index);
+      const nextExams = examsRef.current.map((e) => (e.id === next.exam.id ? next.exam : e));
+      setExams(nextExams);
+      setResults(next.results);
+      persist(nextExams, next.results);
+    },
+    [persist]
+  );
+
+  const deleteExam = useCallback(
+    (examId: string) => {
+      const nextExams = examsRef.current.filter((e) => e.id !== examId);
+      const nextResults = resultsRef.current.filter((r) => r.examId !== examId);
+      setExams(nextExams);
+      setResults(nextResults);
+      persist(nextExams, nextResults);
+    },
+    [persist]
+  );
+
+  const saveResult = useCallback(
+    (result: ExamResult) => {
+      const prev = resultsRef.current;
+      const idx = prev.findIndex((r) => r.id === result.id);
+      const nextResults = idx >= 0 ? prev.map((r, i) => (i === idx ? result : r)) : [...prev, result];
+      setResults(nextResults);
+      persist(examsRef.current, nextResults);
+    },
+    [persist]
+  );
+
+  const deleteResult = useCallback(
+    (resultId: string) => {
+      const nextResults = resultsRef.current.filter((r) => r.id !== resultId);
+      setResults(nextResults);
+      persist(examsRef.current, nextResults);
+    },
+    [persist]
+  );
+
+  const addSampleExam = useCallback(() => {
+    const sample = createSampleExam();
+    const nextExams = [...examsRef.current, sample.exam];
+    const nextResults = [...resultsRef.current, ...sample.results];
+    setExams(nextExams);
+    setResults(nextResults);
+    persist(nextExams, nextResults);
+    return sample;
+  }, [persist]);
+
+  const importGuestWork = useCallback(() => {
+    if (!importableGuestData) return { importedExams: 0, importedResults: 0 };
+    const existingExamIds = new Set(examsRef.current.map((e) => e.id));
+    const existingResIds = new Set(resultsRef.current.map((r) => r.id));
+    const newExams = importableGuestData.exams.filter((e) => !existingExamIds.has(e.id));
+    const newResults = importableGuestData.results.filter((r) => !existingResIds.has(r.id));
+    const nextExams = [...examsRef.current, ...newExams];
+    const nextResults = [...resultsRef.current, ...newResults];
+    setExams(nextExams);
+    setResults(nextResults);
+    persist(nextExams, nextResults);
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(GUEST_BACKUP_KEY, JSON.stringify(importableGuestData));
+        window.localStorage.removeItem(GUEST_LS_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setImportableGuestData(null);
+    return { importedExams: newExams.length, importedResults: newResults.length };
+  }, [importableGuestData, persist]);
+
+  const syncState: SyncState = !isOnline
+    ? 'offline'
+    : status === 'authenticated'
+      ? 'account-local'
+      : 'browser';
+
+  return (
+    <StoreContext.Provider
+      value={{
+        exams,
+        results,
+        loaded,
+        isOnline,
+        syncState,
+        importableGuestData,
+        sampleService,
+        downloadService,
+        getExam,
+        getExamResults,
+        createExam,
+        updateExam,
+        removeExamItem,
+        deleteExam,
+        saveResult,
+        deleteResult,
+        addSampleExam,
+        importGuestWork,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore() {
+  return useContext(StoreContext);
+}

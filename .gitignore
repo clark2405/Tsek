@@ -1,0 +1,16 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Environment & local secrets
+.env
+.env.local
+.env.*.local
+
+# OS & logs
+.DS_Store
+*.log

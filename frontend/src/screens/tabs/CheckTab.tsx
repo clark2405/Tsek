@@ -1,0 +1,635 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Avatar } from '../../components/Avatar';
+import { Button } from '../../components/Button';
+import { Chip } from '../../components/Chip';
+import { Fab } from '../../components/Fab';
+import { Art, Icon } from '../../components/Icon';
+import { Reveal } from '../../components/Reveal';
+import { triggerConfetti, useToast } from '../../components/Toast';
+import {
+  auto,
+  buildSheetPrompt,
+  enumKeys,
+  examMax,
+  FLAG_LABELS,
+  itemMax,
+  makeReview,
+  newId,
+  parseSheetJSON,
+} from '../../core/scoring';
+import { fmt, mpsTone, pct } from '../../core/stats';
+import type { Exam, ExamItem, ExamResult, ResultRow, ReviewDraft } from '../../core/types';
+import { prepPhoto } from '../../lib/photo';
+import { useStore } from '../../lib/storage';
+
+export interface PhotoQueueItem {
+  id: string;
+  examId: string;
+  file: File;
+  url: string;
+  status: 'wait' | 'read' | 'ready' | 'err' | 'saved';
+  err?: string;
+  review?: ReviewDraft;
+}
+
+function keyText(it: ExamItem): string {
+  if (it.type === 'enum') return enumKeys(it).join(', ');
+  if (it.type === 'essay') return it.rubric || 'No rubric';
+  if (it.type === 'tf') return ({ T: 'True', F: 'False' } as Record<string, string>)[it.key] || '—';
+  return it.key || '—';
+}
+
+export function CheckTab({
+  exam,
+  isWideSplit,
+  initialEditResult,
+  onClearInitialEdit,
+  onGoToKey,
+  onGoToResults,
+}: {
+  exam: Exam;
+  isWideSplit: boolean;
+  initialEditResult: ExamResult | null;
+  onClearInitialEdit: () => void;
+  onGoToKey: () => void;
+  onGoToResults: () => void;
+}) {
+  const { sampleService, saveResult, deleteResult } = useStore();
+  const { showToast } = useToast();
+
+  const [queue, setQueue] = useState<PhotoQueueItem[]>([]);
+  const [review, setReview] = useState<ReviewDraft | null>(null);
+  const [displayTotal, setDisplayTotal] = useState<number>(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const camInputRef = useRef<HTMLInputElement>(null);
+  const pickInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const focusNameOnOpenRef = useRef(false);
+  const pumpingRef = useRef(false);
+  const queueRef = useRef<PhotoQueueItem[]>([]);
+  const lastRevObjRef = useRef<ReviewDraft | null>(null);
+  const confirmTimerRef = useRef<number | undefined>(undefined);
+
+  queueRef.current = queue;
+
+  // Load saved paper when tapped from Results tab
+  useEffect(() => {
+    if (!initialEditResult || initialEditResult.examId !== exam.id) return;
+    const draft: ReviewDraft = {
+      rid: initialEditResult.id,
+      at: initialEditResult.at,
+      examId: initialEditResult.examId,
+      name: initialEditResult.name,
+      section: initialEditResult.section,
+      url: '',
+      rows: exam.items.map((_, i) => ({
+        ...(initialEditResult.rows[i] || { ans: '', earned: 0 }),
+      })),
+    };
+    setReview(draft);
+    onClearInitialEdit();
+  }, [initialEditResult, exam.id, exam.items, onClearInitialEdit]);
+
+  // Clear review if switching exams
+  useEffect(() => {
+    if (review && review.examId !== exam.id) {
+      setReview(null);
+    }
+  }, [exam.id, review]);
+
+  const currentTotal = review
+    ? review.rows.reduce((sum, r) => sum + (Number(r.earned) || 0), 0)
+    : 0;
+
+  // Count-up animation when opening a different review
+  useEffect(() => {
+    if (!review) return;
+    if (lastRevObjRef.current === review) {
+      setDisplayTotal(currentTotal);
+      return;
+    }
+    lastRevObjRef.current = review;
+    if (
+      typeof window === 'undefined' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setDisplayTotal(currentTotal);
+      return;
+    }
+
+    let frame = 0;
+    const target = currentTotal;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / 680);
+      const v = target * (1 - Math.pow(1 - k, 4));
+      setDisplayTotal(Math.round(v * 2) / 2);
+      if (k < 1) {
+        frame = window.requestAnimationFrame(tick);
+      }
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [review, currentTotal]);
+
+  const pumpQueue = useCallback(async () => {
+    if (pumpingRef.current || !sampleService) return;
+    pumpingRef.current = true;
+    try {
+      for (;;) {
+        const nextItem = queueRef.current.find((x) => x.status === 'wait');
+        if (!nextItem) break;
+        setQueue((prev) =>
+          prev.map((x) => (x.id === nextItem.id ? { ...x, status: 'read' } : x))
+        );
+        try {
+          const blob = await prepPhoto(nextItem.file);
+          const lim = await Promise.resolve(sampleService.limits?.()).catch(() => null);
+          if (lim && lim.images === false) {
+            throw new Error('Photos can’t be sent to Claude here');
+          }
+          const resp = await sampleService(buildSheetPrompt(exam), {
+            images: [blob],
+            modelTier: 'default',
+          });
+          const parsedReview = makeReview(exam, parseSheetJSON(resp.text), nextItem);
+          setQueue((prev) =>
+            prev.map((x) =>
+              x.id === nextItem.id ? { ...x, status: 'ready', review: parsedReview } : x
+            )
+          );
+          setReview((curr) => curr || parsedReview);
+        } catch (err: unknown) {
+          const e = err as { code?: string; message?: string };
+          const msg =
+            e?.code === 'rate_limited'
+              ? 'Claude is busy. Wait a minute, then retry.'
+              : e?.code === 'not_granted'
+                ? 'Claude access was not allowed'
+                : e?.message || 'Couldn’t read it';
+          setQueue((prev) =>
+            prev.map((x) => {
+              if (x.id === nextItem.id) return { ...x, status: 'err', err: msg };
+              if (e?.code === 'rate_limited' && x.status === 'wait') {
+                return { ...x, status: 'err', err: 'Waiting. Press Retry.' };
+              }
+              return x;
+            })
+          );
+        }
+      }
+    } finally {
+      pumpingRef.current = false;
+    }
+  }, [exam, sampleService]);
+
+  const addFiles = useCallback(
+    (files: FileList | File[] | null) => {
+      if (!files?.length) return;
+      const incoming: PhotoQueueItem[] = [];
+      for (const f of Array.from(files)) {
+        if (!f.type.startsWith('image/')) continue;
+        incoming.push({
+          id: newId('q'),
+          examId: exam.id,
+          file: f,
+          url: URL.createObjectURL(f),
+          status: 'wait',
+        });
+      }
+      if (!incoming.length) return;
+      setQueue((prev) => [...prev, ...incoming]);
+      window.setTimeout(() => pumpQueue(), 0);
+    },
+    [exam.id, pumpQueue]
+  );
+
+  // Drag-and-drop photo support when sampleService is available
+  useEffect(() => {
+    if (!sampleService) return;
+    const onDragOver = (e: DragEvent) => e.preventDefault();
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
+    };
+    document.addEventListener('dragover', onDragOver);
+    document.addEventListener('drop', onDrop);
+    return () => {
+      document.removeEventListener('dragover', onDragOver);
+      document.removeEventListener('drop', onDrop);
+    };
+  }, [sampleService, addFiles]);
+
+  if (!exam.items.length) {
+    return (
+      <Reveal index={3} className="empty">
+        <Art name="papers" />
+        <p className="soft">Make the answer key first. Then Tsek knows what’s right.</p>
+        <Button variant="ghost" onClick={onGoToKey}>
+          Go to the key
+        </Button>
+      </Reveal>
+    );
+  }
+
+  const examQueue = queue.filter((x) => x.examId === exam.id && x.status !== 'saved');
+  const mx = examMax(exam);
+
+  const openManualReview = () => {
+    const draft = makeReview(exam, {}, null);
+    focusNameOnOpenRef.current = true;
+    setReview(draft);
+  };
+
+  useEffect(() => {
+    if (!review || !focusNameOnOpenRef.current) return;
+    focusNameOnOpenRef.current = false;
+    nameInputRef.current?.focus({ preventScroll: true });
+    reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [review]);
+
+  const closeOrAdvanceReview = (qid?: string) => {
+    if (qid) {
+      const target = queue.find((x) => x.id === qid);
+      if (target) URL.revokeObjectURL(target.url);
+    }
+    const nextReady = queue.find(
+      (x) => x.examId === exam.id && x.id !== qid && x.status === 'ready' && x.review
+    );
+    setQueue((prev) => prev.map((x) => (x.id === qid ? { ...x, status: 'saved' } : x)));
+    setReview(nextReady?.review || null);
+  };
+
+  const updateRow = (index: number, patch: Partial<ResultRow>) => {
+    if (!review) return;
+    const nextRows = review.rows.map((r, i) => (i === index ? { ...r, ...patch } : r));
+    setReview({ ...review, rows: nextRows });
+  };
+
+  const flipMark = (index: number) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const r = review.rows[index];
+    updateRow(index, {
+      earned: r.earned > 0 ? 0 : itemMax(it),
+      over: true,
+      flag: '',
+    });
+  };
+
+  const editStudentAnswer = (index: number, ans: string) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const prevRow = review.rows[index];
+    if (!prevRow.over || it.type !== 'essay') {
+      const s = auto(it, ans, exam.lenient, prevRow);
+      updateRow(index, { ans, earned: s.earned, flag: s.flag, over: false });
+    } else {
+      updateRow(index, { ans });
+    }
+  };
+
+  const editPointsEarned = (index: number, raw: string) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const prevRow = review.rows[index];
+    const earned = Math.max(0, Math.min(itemMax(it), Number(raw) || 0));
+    updateRow(index, {
+      earned,
+      over: true,
+      flag: prevRow.flag === 'ai' ? '' : prevRow.flag,
+    });
+  };
+
+  const handleSaveReview = () => {
+    if (!review) return;
+    const res: ExamResult = {
+      id: review.rid || newId('r'),
+      examId: exam.id,
+      name: review.name.trim() || 'Unnamed student',
+      section: (review.section || '').trim(),
+      at: review.at || Date.now(),
+      rows: review.rows.map((r) => ({
+        ans: r.ans,
+        earned: Number(r.earned) || 0,
+        over: !!r.over,
+        flag: r.flag || '',
+        ai: r.ai ?? null,
+        reason: r.reason || '',
+      })),
+      total: currentTotal,
+      max: mx,
+    };
+    saveResult(res);
+    if (res.total >= mx && mx > 0) {
+      triggerConfetti();
+      showToast(`Perfect score for ${res.name}! 🎉`);
+    } else {
+      showToast(`Saved ${res.name} · ${fmt(res.total)} / ${fmt(mx)}`);
+    }
+    if (review.rid) {
+      setReview(null);
+      onGoToResults();
+      return;
+    }
+    closeOrAdvanceReview(review.qid);
+  };
+
+  const handleDeleteSavedResult = () => {
+    if (!review?.rid) return;
+    if (confirmDelete) {
+      window.clearTimeout(confirmTimerRef.current);
+      deleteResult(review.rid);
+      setReview(null);
+      setConfirmDelete(false);
+      showToast('Paper deleted');
+      onGoToResults();
+    } else {
+      setConfirmDelete(true);
+      window.clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = window.setTimeout(() => setConfirmDelete(false), 3500);
+    }
+  };
+
+  const statusLabels: Record<PhotoQueueItem['status'], string> = {
+    wait: 'In line…',
+    read: 'Reading…',
+    ready: 'Ready',
+    err: '',
+    saved: '',
+  };
+
+  const twoPaneReview = isWideSplit && Boolean(review?.url);
+
+  return (
+    <>
+      <input
+        ref={camInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={pickInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {!review && (
+        <Reveal index={3} className="empty">
+          <Art name={sampleService ? 'camera' : 'papers'} />
+          {sampleService ? (
+            <>
+              <p className="h3">One photo per paper</p>
+              <p className="soft">
+                Lay it flat in good light. Claude reads the answers, Tsek marks them, and nothing
+                saves until you say so.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="h3">Type each paper’s answers</p>
+              <p className="soft">
+                Photo checking is coming soon. For now, type a student’s answers and Tsek marks
+                them against your key. Nothing saves until you say so.
+              </p>
+            </>
+          )}
+          <div className="adds" style={{ justifyContent: 'center' }}>
+            {sampleService && (
+              <Button variant="pill" onClick={() => pickInputRef.current?.click()}>
+                <Icon name="image" size={18} />
+                Choose photos
+              </Button>
+            )}
+            <Button variant="pill" onClick={openManualReview}>
+              <Icon name="keyboard" size={18} />
+              Type answers
+            </Button>
+          </div>
+        </Reveal>
+      )}
+
+      {examQueue.length > 0 && (
+        <div>
+          <div className="label">
+            <span className="over">Photos · {examQueue.length}</span>
+            {examQueue.some((x) => x.status === 'err') && (
+              <Button
+                variant="pill"
+                onClick={() => {
+                  setQueue((prev) =>
+                    prev.map((x) =>
+                      x.examId === exam.id && x.status === 'err' ? { ...x, status: 'wait' } : x
+                    )
+                  );
+                  window.setTimeout(() => pumpQueue(), 0);
+                }}
+              >
+                Retry
+              </Button>
+            )}
+          </div>
+          <div className="queue">
+            {examQueue.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className={`qi press${review?.qid === x.id ? ' on' : ''}`}
+                onClick={() => {
+                  if (x.status === 'ready' && x.review) setReview(x.review);
+                }}
+              >
+                <span className="ph">
+                  <img src={x.url} alt="" />
+                </span>
+                <span className="small" style={{ color: 'var(--ink)' }}>
+                  {x.review ? x.review.name || 'No name' : 'Photo'}
+                </span>
+                <Chip
+                  tone={x.status === 'ready' ? 'mint' : x.status === 'err' ? 'warn' : ''}
+                >
+                  {x.status === 'err' ? x.err : statusLabels[x.status]}
+                </Chip>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {review && (
+        <div ref={reviewRef} className={`sheet rv${twoPaneReview ? ' two' : ''}`}>
+          {twoPaneReview && (
+            <figure className="pfig">
+              <img src={review.url} alt="Photo of the student's answer sheet" />
+              <figcaption className="small">The photo Claude read</figcaption>
+            </figure>
+          )}
+          <div className="sbody">
+            <div className="who">
+              <Avatar name={review.name || '?'} />
+              <label className="field" style={{ flex: 1 }}>
+                <span className="fieldLabel">{review.rid ? 'Saved paper' : 'Student'}</span>
+                <input
+                  ref={nameInputRef}
+                  className="in"
+                  value={review.name}
+                  placeholder="Student name"
+                  onChange={(e) => setReview({ ...review, name: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'end',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div className="total">
+                <span className="numeral">{fmt(displayTotal)}</span>
+                <span className="of">/ {fmt(mx)}</span>
+              </div>
+              <Chip tone={mpsTone(mx ? (currentTotal / mx) * 100 : 0)}>
+                {pct(currentTotal, mx)}
+              </Chip>
+            </div>
+
+            {review.url && !twoPaneReview && (
+              <details className="photo">
+                <summary>
+                  <Icon name="image" size={18} />
+                  See the photo
+                </summary>
+                <img src={review.url} alt="Photo of the student's answer sheet" />
+              </details>
+            )}
+
+            <p className="small">Tap a mark to flip it. Fix an answer and it re-marks itself.</p>
+
+            <ul className="rlist">
+              {exam.items.map((it, i) => {
+                const r = review.rows[i] || { ans: '', earned: 0 };
+                const m = itemMax(it);
+                const flagLabel = r.flag ? FLAG_LABELS[r.flag] : '';
+                return (
+                  <li key={i} className={`rr${r.flag ? ' fl' : ''}`}>
+                    <span className="num">{i + 1}</span>
+                    {it.type === 'essay' ? (
+                      <textarea
+                        className="in"
+                        value={r.ans}
+                        aria-label={`Student answer ${i + 1}`}
+                        onChange={(e) => editStudentAnswer(i, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        className="in"
+                        value={r.ans}
+                        placeholder="Blank"
+                        aria-label={`Student answer ${i + 1}`}
+                        onChange={(e) => editStudentAnswer(i, e.target.value)}
+                      />
+                    )}
+
+                    {it.type === 'enum' || it.type === 'essay' ? (
+                      <span className="pe">
+                        <input
+                          type="number"
+                          min="0"
+                          max={m}
+                          step="0.5"
+                          value={fmt(r.earned)}
+                          aria-label={`Points for item ${i + 1}`}
+                          onChange={(e) => editPointsEarned(i, e.target.value)}
+                        />
+                        <span className="small">of {fmt(m)}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`mk press ${r.earned > 0 ? 'ok' : 'no'}`}
+                        aria-label={`Item ${i + 1}: ${r.earned > 0 ? 'right' : 'wrong'}. Tap to flip.`}
+                        onClick={() => flipMark(i)}
+                      >
+                        <Icon
+                          name={r.earned > 0 ? 'check' : 'close'}
+                          size={22}
+                          strokeWidth={2.8}
+                        />
+                      </button>
+                    )}
+
+                    <span className="sub">
+                      Key <b>{keyText(it)}</b>
+                      {r.flag ? (
+                        <>
+                          {' '}
+                          · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>
+                        </>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <Button variant="pri" full onClick={handleSaveReview}>
+              <Icon name="check" size={22} strokeWidth={2.6} />
+              Save {fmt(currentTotal)} / {fmt(mx)}
+            </Button>
+
+            <div className="adds" style={{ justifyContent: 'space-between' }}>
+              <Button
+                variant="pill"
+                onClick={() => {
+                  if (review.rid) {
+                    setReview(null);
+                    onGoToResults();
+                    return;
+                  }
+                  closeOrAdvanceReview(review.qid);
+                }}
+              >
+                {review.rid ? 'Cancel' : 'Skip this paper'}
+              </Button>
+              {review.rid && (
+                <Button variant="pill" danger onClick={handleDeleteSavedResult}>
+                  <Icon name="trash" size={16} />
+                  {confirmDelete ? 'Tap again' : 'Delete'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!review && (
+        <Fab
+          icon={sampleService ? 'camera' : 'keyboard'}
+          label={sampleService ? 'Snap a paper' : 'Type answers'}
+          onClick={() => {
+            if (sampleService) camInputRef.current?.click();
+            else openManualReview();
+          }}
+        />
+      )}
+    </>
+  );
+}
