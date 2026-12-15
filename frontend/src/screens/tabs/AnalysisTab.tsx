@@ -1,13 +1,43 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { Art } from '../../components/Icon';
 import { Reveal } from '../../components/Reveal';
+import { useToast } from '../../components/Toast';
 import { TSHORT } from '../../core/scoring';
-import { diffLabel, discLabel, itemStats } from '../../core/stats';
-import type { Exam } from '../../core/types';
+import {
+  ANALYSIS_MIN,
+  choiceStats,
+  diffLabel,
+  discLabel,
+  itemStats,
+  keyChecks,
+  type ChoiceTag,
+  type KeyCheck,
+} from '../../core/stats';
+import type { Exam, ExamItem } from '../../core/types';
 import { useStore } from '../../lib/storage';
 
+const TAG_TEXT: Record<Exclude<ChoiceTag, ''>, string> = {
+  upper: 'Fooled top scorers. Check the wording.',
+  pull: 'Common wrong answer. Worth reteaching.',
+  dead: 'Hardly anyone picks it. Make it more tempting.',
+};
+
+function answerLabel(it: ExamItem, opt: string): string {
+  if (opt === 'blank') return 'Blank';
+  if (opt === 'multi') return '2+ marked';
+  if (it.type === 'tf') return opt === 'T' ? 'True' : opt === 'F' ? 'False' : opt;
+  return opt;
+}
+
 export function AnalysisTab({ exam }: { exam: Exam }) {
-  const { results } = useStore();
+  const { results, updateExam } = useStore();
+  const { showToast } = useToast();
+  const [confirmFix, setConfirmFix] = useState<number | null>(null);
+  const confirmTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
+
   const examRes = results.filter((r) => r.examId === exam.id);
   const n = examRes.length;
 
@@ -26,9 +56,74 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
     .sort((a, b) => a.p - b.p)
     .slice(0, 5)
     .filter((s) => s.p < 0.75);
+  const checks = keyChecks(exam, results);
+  const flagged = new Set(checks.map((c) => c.i));
+  const suggested = new Map(checks.filter((c) => c.suggest).map((c) => [c.i, c.suggest!]));
+
+  const fixKey = (c: KeyCheck) => {
+    if (!c.suggest) return;
+    if (confirmFix !== c.i) {
+      setConfirmFix(c.i);
+      window.clearTimeout(confirmTimer.current);
+      confirmTimer.current = window.setTimeout(() => setConfirmFix(null), 3500);
+      return;
+    }
+    window.clearTimeout(confirmTimer.current);
+    setConfirmFix(null);
+    const it = exam.items[c.i];
+    updateExam(
+      { ...exam, items: exam.items.map((x, j) => (j === c.i ? { ...x, key: c.suggest! } : x)) },
+      true
+    );
+    showToast(
+      `Item ${c.i + 1}: the key is now ${answerLabel(it, c.suggest)}. ${n} paper${n > 1 ? 's' : ''} re-marked.`
+    );
+  };
 
   return (
     <>
+      {checks.length > 0 && (
+        <Reveal index={3} className="feature">
+          <span className="over">Check your key</span>
+          <ul className="kcList">
+            {checks.map((c) => {
+              const it = exam.items[c.i];
+              return (
+                <li key={c.i}>
+                  <span className="num">{c.i + 1}</span>
+                  <p>
+                    {c.suggest ? (
+                      <>
+                        {Math.round(c.upShare * 100)}% of your top scorers chose{' '}
+                        <b>{answerLabel(it, c.suggest)}</b>, but the key says{' '}
+                        <b>{answerLabel(it, it.key)}</b>.
+                      </>
+                    ) : (
+                      <>
+                        Lower scorers did better on this item than higher scorers. Check the{' '}
+                        {it.type === 'id' || it.type === 'enum' ? 'accepted answers' : 'key'} and
+                        the wording.
+                      </>
+                    )}
+                  </p>
+                  {c.suggest && (
+                    <Button variant="pri" className="kcFix" onClick={() => fixKey(c)}>
+                      {confirmFix === c.i
+                        ? `Tap again to re-mark ${n} paper${n > 1 ? 's' : ''}`
+                        : `Make ${answerLabel(it, c.suggest)} the key`}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="soft">
+            If the key is right, the item may be confusing. Changing the key re-marks every paper,
+            and marks you changed by hand stay.
+          </p>
+        </Reveal>
+      )}
+
       <Reveal index={3} className="feature">
         <span className="over">
           {least.length ? 'Worth reteaching' : 'Nothing to reteach'}
@@ -49,10 +144,11 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
         )}
       </Reveal>
 
-      {n < 10 && (
+      {n < ANALYSIS_MIN && (
         <div className="note">
           <p>
-            Only {n} paper{n > 1 ? 's' : ''} so far. Discrimination gets reliable at 10 or more.
+            Only {n} paper{n > 1 ? 's' : ''} so far. Key checks, choice tips and discrimination
+            start at {ANALYSIS_MIN} papers.
           </p>
         </div>
       )}
@@ -67,6 +163,7 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
           const [dsLabel, dsTone] = discLabel(s.D);
           const key = s.it.type === 'mc' || s.it.type === 'tf' ? s.it.key : '';
           const pPercent = Math.round(s.p * 100);
+          const choices = choiceStats(exam, results, s.i);
           return (
             <Reveal
               as="li"
@@ -91,24 +188,38 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
                 <Chip tone={dsTone}>
                   {dsLabel} · {s.D.toFixed(2)}
                 </Chip>
+                {flagged.has(s.i) && <Chip tone="warn">Check the key</Chip>}
               </div>
-              {s.opts && (
-                <span className="small">
-                  {Object.entries(s.opts)
-                    .sort(([a], [b]) => a.localeCompare(b))
-                    .map(([opt, count], idx) => (
-                      <span key={opt}>
-                        {idx > 0 ? ' · ' : ''}
-                        {opt === key ? (
-                          <b style={{ color: 'var(--mintI)' }}>
-                            {opt} {count}
-                          </b>
-                        ) : (
-                          `${opt} ${count}`
-                        )}
-                      </span>
-                    ))}
-                </span>
+              {choices && (
+                <ul className="choices" aria-label={`Answers chosen for item ${s.i + 1}`}>
+                  {choices.map((ch) => {
+                    // On an item that may be mis-keyed, the suggested answer isn't a
+                    // "distractor": point back to the key check instead.
+                    const isSuggested = suggested.get(s.i) === ch.opt;
+                    const tag = isSuggested ? 'upper' : ch.tag;
+                    const tagText = isSuggested
+                      ? 'Most top scorers chose this. Is it the right answer?'
+                      : ch.tag
+                        ? TAG_TEXT[ch.tag]
+                        : '';
+                    return (
+                      <li
+                        key={ch.opt}
+                        className={[ch.isKey ? 'key' : '', tag].filter(Boolean).join(' ')}
+                      >
+                        <span className="opt">
+                          {answerLabel(s.it, ch.opt)}
+                          {ch.isKey ? ' ✓' : ''}
+                        </span>
+                        <span className="bar">
+                          <i style={{ width: `${Math.round(ch.share * 100)}%` }} />
+                        </span>
+                        <span className="cnt">{ch.n}</span>
+                        {tagText && <span className="tag">{tagText}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </Reveal>
           );

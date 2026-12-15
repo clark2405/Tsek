@@ -44,6 +44,12 @@ export interface ExamResult {
   max: number;
 }
 
+/** Straightened images of the written boxes, cut from a sheet photo. Never saved. */
+export interface ReviewCrops {
+  name?: string;
+  items: Record<number, string>;
+}
+
 export interface ReviewDraft {
   qid?: string;
   rid?: string;
@@ -53,6 +59,11 @@ export interface ReviewDraft {
   section: string;
   url: string;
   rows: ResultRow[];
+  /** 'sheet' when read on the device from a Tsek sheet. */
+  source?: 'sheet' | 'claude' | 'typed';
+  pages?: number[];
+  pageCount?: number;
+  crops?: ReviewCrops;
 }
 
 export interface SheetReadAnswer {

@@ -14,12 +14,16 @@ import {
   FLAG_LABELS,
   itemMax,
   makeReview,
+  mergeScanPage,
   newId,
   parseSheetJSON,
+  reviewFromScan,
+  wantsPage,
 } from '../../core/scoring';
 import { fmt, mpsTone, pct } from '../../core/stats';
 import type { Exam, ExamItem, ExamResult, ResultRow, ReviewDraft } from '../../core/types';
 import { prepPhoto } from '../../lib/photo';
+import { scanSheetPhoto, SCAN_ERRORS } from '../../lib/sheetScan';
 import { useStore } from '../../lib/storage';
 
 export interface PhotoQueueItem {
@@ -29,6 +33,8 @@ export interface PhotoQueueItem {
   url: string;
   status: 'wait' | 'read' | 'ready' | 'err' | 'saved';
   err?: string;
+  /** False when reading the same photo again can't help (it isn't a readable sheet). */
+  retry?: boolean;
   review?: ReviewDraft;
 }
 
@@ -134,8 +140,25 @@ export function CheckTab({
     return () => window.cancelAnimationFrame(frame);
   }, [review, currentTotal]);
 
+  const readWithClaude = useCallback(
+    async (item: PhotoQueueItem): Promise<ReviewDraft> => {
+      if (!sampleService) throw new Error('No reader');
+      const blob = await prepPhoto(item.file);
+      const lim = await Promise.resolve(sampleService.limits?.()).catch(() => null);
+      if (lim && lim.images === false) {
+        throw new Error('Photos can’t be sent to Claude here');
+      }
+      const resp = await sampleService(buildSheetPrompt(exam), {
+        images: [blob],
+        modelTier: 'default',
+      });
+      return { ...makeReview(exam, parseSheetJSON(resp.text), item), source: 'claude' };
+    },
+    [exam, sampleService]
+  );
+
   const pumpQueue = useCallback(async () => {
-    if (pumpingRef.current || !sampleService) return;
+    if (pumpingRef.current) return;
     pumpingRef.current = true;
     try {
       for (;;) {
@@ -145,16 +168,46 @@ export function CheckTab({
           prev.map((x) => (x.id === nextItem.id ? { ...x, status: 'read' } : x))
         );
         try {
-          const blob = await prepPhoto(nextItem.file);
-          const lim = await Promise.resolve(sampleService.limits?.()).catch(() => null);
-          if (lim && lim.images === false) {
-            throw new Error('Photos can’t be sent to Claude here');
+          // A Tsek sheet is read right here on the device. Anything else goes to
+          // Claude when this host offers it.
+          const scan = await scanSheetPhoto(nextItem.file, exam);
+          let parsedReview: ReviewDraft;
+          if (scan.ok) {
+            const host = queueRef.current.find(
+              (x) =>
+                x.id !== nextItem.id &&
+                x.status === 'ready' &&
+                x.review &&
+                wantsPage(x.review, exam.id, scan)
+            );
+            if (host?.review) {
+              // Another page of a sheet that's already open: add it to that paper.
+              const hostId = host.id;
+              setQueue((prev) =>
+                prev.map((x) => {
+                  if (x.id === hostId && x.review) {
+                    return { ...x, review: mergeScanPage(exam, x.review, scan) };
+                  }
+                  if (x.id === nextItem.id) return { ...x, status: 'saved' };
+                  return x;
+                })
+              );
+              setReview((curr) =>
+                curr && curr.qid === hostId ? mergeScanPage(exam, curr, scan) : curr
+              );
+              URL.revokeObjectURL(nextItem.url);
+              showToast(`Page ${scan.page + 1} added to ${host.review.name || 'the paper'}`);
+              continue;
+            }
+            parsedReview = reviewFromScan(exam, scan, nextItem);
+          } else if (
+            sampleService &&
+            (scan.reason === 'no-corners' || scan.reason === 'no-code')
+          ) {
+            parsedReview = await readWithClaude(nextItem);
+          } else {
+            throw Object.assign(new Error(SCAN_ERRORS[scan.reason]), { code: 'sheet' });
           }
-          const resp = await sampleService(buildSheetPrompt(exam), {
-            images: [blob],
-            modelTier: 'default',
-          });
-          const parsedReview = makeReview(exam, parseSheetJSON(resp.text), nextItem);
           setQueue((prev) =>
             prev.map((x) =>
               x.id === nextItem.id ? { ...x, status: 'ready', review: parsedReview } : x
@@ -171,7 +224,9 @@ export function CheckTab({
                 : e?.message || 'Couldn’t read it';
           setQueue((prev) =>
             prev.map((x) => {
-              if (x.id === nextItem.id) return { ...x, status: 'err', err: msg };
+              if (x.id === nextItem.id) {
+                return { ...x, status: 'err', err: msg, retry: e?.code !== 'sheet' };
+              }
               if (e?.code === 'rate_limited' && x.status === 'wait') {
                 return { ...x, status: 'err', err: 'Waiting. Press Retry.' };
               }
@@ -183,7 +238,7 @@ export function CheckTab({
     } finally {
       pumpingRef.current = false;
     }
-  }, [exam, sampleService]);
+  }, [exam, sampleService, readWithClaude, showToast]);
 
   const addFiles = useCallback(
     (files: FileList | File[] | null) => {
@@ -206,9 +261,8 @@ export function CheckTab({
     [exam.id, pumpQueue]
   );
 
-  // Drag-and-drop photo support when sampleService is available
+  // Drop photos anywhere on the page
   useEffect(() => {
-    if (!sampleService) return;
     const onDragOver = (e: DragEvent) => e.preventDefault();
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
@@ -220,7 +274,15 @@ export function CheckTab({
       document.removeEventListener('dragover', onDragOver);
       document.removeEventListener('drop', onDrop);
     };
-  }, [sampleService, addFiles]);
+  }, [addFiles]);
+
+  // Focus the name when a typed paper opens (kept above the early return below).
+  useEffect(() => {
+    if (!review || !focusNameOnOpenRef.current) return;
+    focusNameOnOpenRef.current = false;
+    nameInputRef.current?.focus({ preventScroll: true });
+    reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [review]);
 
   if (!exam.items.length) {
     return (
@@ -242,13 +304,6 @@ export function CheckTab({
     focusNameOnOpenRef.current = true;
     setReview(draft);
   };
-
-  useEffect(() => {
-    if (!review || !focusNameOnOpenRef.current) return;
-    focusNameOnOpenRef.current = false;
-    nameInputRef.current?.focus({ preventScroll: true });
-    reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [review]);
 
   const closeOrAdvanceReview = (qid?: string) => {
     if (qid) {
@@ -390,31 +445,19 @@ export function CheckTab({
 
       {!review && (
         <Reveal index={3} className="empty">
-          <Art name={sampleService ? 'camera' : 'papers'} />
-          {sampleService ? (
-            <>
-              <p className="h3">One photo per paper</p>
-              <p className="soft">
-                Lay it flat in good light. Claude reads the answers, Tsek marks them, and nothing
-                saves until you say so.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="h3">Type each paper’s answers</p>
-              <p className="soft">
-                Photo checking is coming soon. For now, type a student’s answers and Tsek marks
-                them against your key. Nothing saves until you say so.
-              </p>
-            </>
-          )}
+          <Art name="camera" />
+          <p className="h3">Snap each Tsek sheet</p>
+          <p className="soft">
+            Print answer sheets from the Key tab. Snap each paper flat, with all 4 black corners
+            in view. Tsek reads the shaded bubbles right on this device, even offline
+            {sampleService ? ', and Claude reads written answers and other paper' : ''}. Nothing
+            saves until you say so.
+          </p>
           <div className="adds" style={{ justifyContent: 'center' }}>
-            {sampleService && (
-              <Button variant="pill" onClick={() => pickInputRef.current?.click()}>
-                <Icon name="image" size={18} />
-                Choose photos
-              </Button>
-            )}
+            <Button variant="pill" onClick={() => pickInputRef.current?.click()}>
+              <Icon name="image" size={18} />
+              Choose photos
+            </Button>
             <Button variant="pill" onClick={openManualReview}>
               <Icon name="keyboard" size={18} />
               Type answers
@@ -427,21 +470,43 @@ export function CheckTab({
         <div>
           <div className="label">
             <span className="over">Photos · {examQueue.length}</span>
-            {examQueue.some((x) => x.status === 'err') && (
-              <Button
-                variant="pill"
-                onClick={() => {
-                  setQueue((prev) =>
-                    prev.map((x) =>
-                      x.examId === exam.id && x.status === 'err' ? { ...x, status: 'wait' } : x
-                    )
-                  );
-                  window.setTimeout(() => pumpQueue(), 0);
-                }}
-              >
-                Retry
-              </Button>
-            )}
+            <span className="adds">
+              {examQueue.some((x) => x.status === 'err' && x.retry !== false) && (
+                <Button
+                  variant="pill"
+                  onClick={() => {
+                    setQueue((prev) =>
+                      prev.map((x) =>
+                        x.examId === exam.id && x.status === 'err' && x.retry !== false
+                          ? { ...x, status: 'wait' }
+                          : x
+                      )
+                    );
+                    window.setTimeout(() => pumpQueue(), 0);
+                  }}
+                >
+                  Retry
+                </Button>
+              )}
+              {examQueue.some((x) => x.status === 'err' && x.retry === false) && (
+                <Button
+                  variant="pill"
+                  onClick={() => {
+                    setQueue((prev) =>
+                      prev.map((x) => {
+                        if (x.examId === exam.id && x.status === 'err' && x.retry === false) {
+                          URL.revokeObjectURL(x.url);
+                          return { ...x, status: 'saved' };
+                        }
+                        return x;
+                      })
+                    );
+                  }}
+                >
+                  Clear unreadable
+                </Button>
+              )}
+            </span>
           </div>
           <div className="queue">
             {examQueue.map((x) => (
@@ -492,6 +557,13 @@ export function CheckTab({
                 />
               </label>
             </div>
+            {review.crops?.name && !review.name && (
+              <img
+                className="crop"
+                src={review.crops.name}
+                alt="The name written on the sheet"
+              />
+            )}
 
             <div
               style={{
@@ -521,15 +593,39 @@ export function CheckTab({
               </details>
             )}
 
-            <p className="small">Tap a mark to flip it. Fix an answer and it re-marks itself.</p>
+            {review.pageCount && review.pageCount > 1 && (review.pages?.length || 0) < review.pageCount && (
+              <p className="small pageNote">
+                <Chip tone="warn">
+                  Page {(review.pages || []).map((p) => p + 1).join(', ')} of {review.pageCount}
+                </Chip>{' '}
+                Snap the other page{review.pageCount - (review.pages?.length || 0) > 1 ? 's' : ''} to
+                add {review.pageCount - (review.pages?.length || 0) > 1 ? 'them' : 'it'} to this
+                paper.
+              </p>
+            )}
+
+            <p className="small">
+              Tap a mark to flip it. Fix an answer and it re-marks itself.
+              {review.source === 'sheet' && Object.keys(review.crops?.items || {}).length > 0
+                ? ' Type the written answers from the pictures.'
+                : ''}
+            </p>
 
             <ul className="rlist">
               {exam.items.map((it, i) => {
                 const r = review.rows[i] || { ans: '', earned: 0 };
                 const m = itemMax(it);
                 const flagLabel = r.flag ? FLAG_LABELS[r.flag] : '';
+                const crop = review.crops?.items[i];
                 return (
-                  <li key={i} className={`rr${r.flag ? ' fl' : ''}`}>
+                  <li key={i} className={`rr${r.flag ? ' fl' : ''}${crop ? ' hasCrop' : ''}`}>
+                    {crop && (
+                      <img
+                        className="crop"
+                        src={crop}
+                        alt={`What the student wrote for item ${i + 1}`}
+                      />
+                    )}
                     <span className="num">{i + 1}</span>
                     {it.type === 'essay' ? (
                       <textarea
@@ -621,14 +717,7 @@ export function CheckTab({
       )}
 
       {!review && (
-        <Fab
-          icon={sampleService ? 'camera' : 'keyboard'}
-          label={sampleService ? 'Snap a paper' : 'Type answers'}
-          onClick={() => {
-            if (sampleService) camInputRef.current?.click();
-            else openManualReview();
-          }}
-        />
+        <Fab icon="camera" label="Snap a sheet" onClick={() => camInputRef.current?.click()} />
       )}
     </>
   );

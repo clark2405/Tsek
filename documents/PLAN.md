@@ -29,7 +29,170 @@ is saved to their account and they can reach it from any device.
 **Done means:** a new teacher goes from the landing page to a saved, photo-checked
 paper in under 5 minutes, on a phone and on a laptop.
 
-## 3. Folder layout
+## 3. What makes Tsek stand out
+
+### The main competitor: GradeChum
+
+GradeChum (CodeChum, Cebu) is the closest Philippine product. As of Dec 2026 it has:
+
+- **Who it's for:** schools and universities. Pricing is per student per semester,
+  through a sales call or a school pilot, with no public prices.
+- **Its own answer sheet:** papers must be GradeChum's printed template. It reads
+  handwriting on that template, scanned by phone or scanner.
+- **Question types:** multiple choice, true/false, identification, enumeration,
+  problem solving, and essays graded against a rubric. Labeled diagrams and code
+  on paper are in beta. Questionnaires can be uploaded as PDF.
+- **After checking:** basic item analysis, tagging each question to a learning
+  outcome for college accreditation (OBE), teacher override, releasing results to
+  students, and student regrade requests.
+- **Platform:** a web app plus a free scanner app for iPhone only, with monthly
+  limits. No Android app was found.
+- **Claims:** about 95% accurate, and 78% less grading time.
+
+GradeChum is built for colleges and sold to schools. Tsek is for the individual
+K–12 teacher, mostly in public schools, who checks papers alone, often on an
+Android phone and on weak signal.
+
+### Headline
+
+> **Print the Tsek sheet, snap each paper, and it's scored on the spot, even with
+> no signal. No printer? Snap any paper. Free, on any phone.**
+
+The printed sheet is the main feature, and any paper is the option for teachers who
+can't print (decided 15 Dec 2026). The landing page uses this headline only after
+photo reading has been measured on real papers (Phase 3 exit). Until then it keeps
+the current "coming soon" note.
+
+### Headline features
+
+**H1. The printed Tsek sheet, read on the phone (the main feature).** Tsek knows
+where every bubble and box sits on its own sheet, so it can read it almost
+perfectly, and it reads the bubbles on the phone itself: no internet, no cost per
+photo, under a second a paper. GradeChum uploads every scan to its servers.
+
+How a Tsek sheet is checked:
+1. The sheet has four solid corner squares and a code strip along the bottom
+   with the exam, the key's layout and the page (built 15 Dec 2026; a printed
+   strip is smaller and easier to read than a QR code). The test set (A or B)
+   comes with that feature.
+2. The phone finds the corners and straightens the photo.
+3. **Multiple choice and true/false:** Tsek measures how dark each bubble is. One
+   dark bubble is the answer. Two dark bubbles, or a half-dark one (a poor
+   erasure), is flagged.
+4. **Written answers** (identification, enumeration, essays, the name): Tsek cuts
+   out only those boxes and sends them to Claude, which costs less than the whole
+   page. With no signal they wait in a queue, and the bubble scores show at once.
+5. Tsek scores the paper with the existing scoring code. The teacher confirms the
+   flagged answers, then saves.
+
+**H1b. Any paper, as the option.** For teachers without a printer, students answer on
+what they have: one-half crosswise, yellow pad, the back of the test. It needs
+internet and costs one Claude call per paper.
+
+How any paper is checked:
+1. The whole photo goes to Claude with the exam's item list.
+2. Claude finds the item numbers and reads each answer, with a confidence for each.
+3. Tsek checks the reading: missing item numbers, duplicates, or more answers than
+   items are flagged.
+4. A review screen shows the photo beside the answers, with the unsure ones
+   highlighted. The teacher confirms them, then saves.
+
+Either way, every answer Tsek isn't sure of goes to the teacher to confirm; Tsek
+never guesses silently.
+
+**H2. DepEd paperwork, done for you.** Public school teachers submit the same
+reports every quarter. Tsek fills each one in from the exams already checked:
+- the **MPS report** for each section and subject (Tsek already computes MPS and
+  mastery levels)
+- **item analysis with the least-mastered competencies**, which needs each item
+  tagged with its competency (MELC)
+- the **class record**, weighted by Written Work, Performance Task and Quarterly
+  Assessment with the DepEd transmutation table (DepEd Order No. 8, s. 2015)
+- the **table of specifications (TOS)**, built from the competency tags and item
+  counts
+
+Each comes out ready to print, or to paste into the school's Excel template.
+Confirm the exact formats with 2 or 3 teachers before building, because divisions
+use different templates.
+
+**H3. Free for one teacher, on any phone, even offline.** No license and no sales
+call. It runs in the phone's browser, including Android. Work saves on the device
+and syncs when there's signal. Because H1 reads bubbles on the phone, a
+multiple-choice and true/false exam costs Tsek nothing to check, so it can stay
+free without a limit.
+
+**H4. Fair identification checking.** Tsek already accepts alternate answers
+(`a|b`) and near spellings in lenient mode. Make it fairer:
+- Filipino-aware matching: ñ/n, missing accents, common spelling variants
+- near answers go to the teacher to confirm instead of getting full marks quietly
+- **"Accept for everyone":** when the teacher accepts an answer once, it counts
+  for every paper with the same answer, and is added to the key
+
+**H5. Remedial quiz in one tap.** Tsek already finds the class's weakest items. One
+tap turns them into a short remedial quiz or worksheet, with its own answer key,
+drafted by Claude for the teacher to edit. Optionally, it lists only the students
+who missed those items.
+
+**H6. Result slips.** A printable slip for each student (score, what they missed,
+the right answers), several to a page to save paper. It can also go home to
+parents.
+
+**H7. Essays graded against a rubric.** This matches GradeChum. Claude suggests
+a score per rubric criterion with a reason, and the teacher confirms. Build it after
+H1, because it's harder to make reliable.
+
+### More ideas
+
+**Setting up exams faster**
+- **Snap the answer key.** Photograph the teacher's own answer key, or the test
+  paper itself, and Tsek builds the items and key. It also accepts a PDF or Word
+  file, since most tests are typed in Word.
+- **Test sets A and B.** Teachers shuffle questions to stop copying. Tsek keeps
+  each set's key, checks either set, and merges the analysis back to the original
+  item order.
+- **Import the class list** by pasting from the LIS / SF1 list or Excel. Tsek then
+  reads the name on each paper and matches it to the list.
+
+**Checking faster**
+- **Stack mode.** Point the camera at the stack and turn pages: Tsek takes each
+  photo when it finds the sheet's corners and the page is still, and scores it on
+  the spot. Written answers queue until there's signal.
+- **Low-data mode.** Smaller photos, and a running count of data used, for
+  teachers on prepaid load.
+
+**Better analysis**
+- **Distractor analysis.** For multiple choice, show which wrong choice most
+  students picked. It points to a shared misconception.
+- **"Check your key" warnings.** An item where the top students did worse than the
+  bottom ones (negative discrimination) usually has a wrong key. Tsek flags it,
+  and fixing the key re-marks every paper.
+- **Compare sections.** The same exam across a teacher's sections, side by side.
+- **Progress over the year.** Each student's and section's trend across quarters,
+  and mastery per competency across exams.
+
+**Working with others**
+- **Share an exam with co-teachers** of the same grade level and subject, so one
+  key and one TOS serve every section, and the MPS can be combined for the
+  subject coordinator.
+- **Print-light answer sheets.** Several sheets per short bond paper and less ink,
+  because teachers often pay for printing themselves.
+
+**Trust**
+- **"We don't keep your students' papers."** Photos are read and thrown away (§7).
+  Say this on the landing page.
+- **Show how accurate it is.** Publish Tsek's measured accuracy on real papers, and
+  show how many answers in each batch were confirmed by the teacher.
+
+### Priority
+
+| When | Features |
+|---|---|
+| Phase 3 | H1 (Tsek sheet read on the phone), H1b (any paper), H3 (offline sync) |
+| Phase 4 | H2 (DepEd reports), H4, H5, H6, stack mode, distractor analysis, "check your key" warnings, class list import |
+| Phase 5 | Launch with the headline once accuracy is measured |
+| Later | H7 essays, snap the answer key, test sets A/B, low-data mode, compare sections, progress over the year, sharing with co-teachers, print-light sheets |
+
+## 4. Folder layout
 
 ```
 Tsek/
@@ -43,9 +206,9 @@ Tsek/
 ```
 
 When the phone app starts, it gets its own `mobile/` folder. The scoring code
-then moves to a shared package that both apps import (see §9).
+then moves to a shared package that both apps import (see Phase 6 in §8).
 
-## 4. Tech stack (recommended)
+## 5. Tech stack (recommended)
 
 | Part | Choice | Why |
 |---|---|---|
@@ -57,7 +220,7 @@ then moves to a shared package that both apps import (see §9).
 | Tests | Vitest for scoring and the API, Playwright for the main flows | Scoring is the part that must never be wrong. |
 | Hosting | Frontend on Cloudflare Pages or Vercel, backend on Fly.io or Render, Supabase cloud | All have free tiers. GitHub Pages keeps working for the demo until then. |
 
-## 5. Screens to build
+## 6. Screens to build
 
 Every screen uses the OweMe design system: the warm off-white base, one coral
 accent, tonal chips, the expo-out reveals, and one ambient layer. Follow
@@ -106,7 +269,7 @@ Loading, empty, error and offline. When the network drops, show
 "Saved on this device, will sync" and sync later, so a teacher in a classroom
 with weak signal never loses a paper.
 
-## 6. Backend
+## 7. Backend
 
 ### API (all routes need a signed-in teacher unless marked otherwise)
 
@@ -125,25 +288,36 @@ because it needs the secret Claude key.
 ```
 teachers   id (= auth user), name, display_name, school, grade_levels[], created_at
 sections   id, teacher_id, name
-exams      id, teacher_id, title, subject, section, lenient, items jsonb, updated_at
-results    id, exam_id, teacher_id, student_name, section, rows jsonb, total, max, created_at
+students   id, teacher_id, section_id, name, lrn                               (Phase 4, class list)
+exams      id, teacher_id, title, subject, section, lenient, items jsonb,
+           quarter, component (ww | pt | qa), updated_at
+results    id, exam_id, teacher_id, student_id, student_name, section, rows jsonb, total, max, created_at
 usage      teacher_id, month, photos_read
 ```
 
 `items` and `rows` stay as JSON in the shapes the current app already uses, so
-the scoring code carries over unchanged.
+the scoring code carries over unchanged. Phase 4 adds an optional `competency`
+(MELC code and text) to each item, for the least-mastered competencies and the TOS.
+`quarter` and `component` place an exam in the class record.
 
 ### Photo reading
 
 - The prompt and the JSON schema live in [`agents/sheet-reader.md`](../agents/sheet-reader.md),
   so they're reviewed like any other code.
+- Two kinds of paper (§3):
+  - **The Tsek sheet (H1, main):** bubbles are read on the phone, with no API
+    call. Only the written boxes go to `POST /read-sheet`, as cropped images.
+  - **Any paper (H1b, option):** the whole photo goes to `POST /read-sheet`, and
+    Claude finds the item numbers itself.
+  Each answer comes back with a confidence, and anything unclear is flagged for
+  the teacher.
 - Photos are resized in the browser to 1800 px, as today, sent once, and **not
   stored** by default. Not keeping students' papers is the simplest privacy promise.
-- Put a monthly cap on photos per teacher (§10), and limit the request rate so
+- Put a monthly cap on photos per teacher (§11), and limit the request rate so
   one account can't run up the bill.
 - The teacher still confirms every score before it's saved. That rule doesn't change.
 
-## 7. Phases
+## 8. Phases
 
 Each phase ends with something that works and can be shown.
 
@@ -185,27 +359,82 @@ to an empty exams list.
       queue for saves made without signal
 - [ ] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
       Supabase token and calls Claude with the `agents/` prompt
+- [x] Tsek sheet v2 (H1): four corner squares and a code strip (exam, key layout,
+      page), drawn from one layout in `core/sheetLayout.ts` so the printer and the
+      reader agree. Fits A4 and short bond; long exams run to up to 4 pages
+- [x] On-phone reading (H1) in `core/omr.ts`: a small custom detector (no
+      OpenCV). Finds the corners, straightens the photo, reads the strip (which
+      also tells which way up the sheet is), measures each bubble, and flags
+      double, light and half-erased marks. Says when a sheet is for another exam
+      or was printed before the key changed. About 50 ms a photo on a laptop
+- [x] Written boxes cut out and straightened, shown for the teacher to type from
+      (`lib/sheetScan.ts`). Pages of a long sheet join into one paper
+- [ ] Run the reader in a Web Worker if it's slow on low-end Android phones
+- [ ] Send those written-box pictures to `POST /read-sheet`, queued when offline
+- [ ] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
+      confidence per answer, and checks for missing or duplicate item numbers
+- [ ] Confirm-unsure-answers step in the Check tab, showing the photo beside the
+      answers
+- [ ] Build a test set of real class papers (Tsek sheets with pencil, pen, poor
+      erasures and poor light; one-half crosswise; yellow pad) and measure
+      accuracy on each kind
 - [ ] Monthly photo cap and rate limiting
 - [ ] Tests for the API, including bad photos, Claude being busy, and the cap
 
-**Exit:** a signed-in teacher photographs a real sheet on a phone, the answers
-come back, and the saved result appears on their laptop.
+**Exit:** with no signal, a teacher snaps a Tsek sheet on a phone and the bubble
+score appears at once; the written answers fill in when signal returns. A paper on
+one-half crosswise is read online. The saved results appear on their laptop, and
+accuracy on the test set is measured and written down for each kind of paper.
 
-### Phase 4: Polish and launch
+### Phase 4: Headline features
+- [ ] Ask 2 or 3 teachers for their division's MPS, item analysis, class record
+      and TOS templates
+- [ ] Competency tag on each item, and quarter and component on each exam
+- [ ] DepEd reports (H2): MPS report, item analysis with least-mastered
+      competencies, class record with the transmutation table, TOS. Print and
+      copy-to-Excel for each
+- [ ] Fair identification checking (H4): Filipino-aware matching, near answers
+      to confirm, "Accept for everyone"
+- [ ] Remedial quiz from the weakest items (H5), drafted by Claude and edited by
+      the teacher
+- [ ] Result slips (H6), several to a page
+- [ ] Stack mode: auto-capture when the sheet's corners are found and the page
+      is still
+- [x] Distractor analysis and "check your key" warnings on the Analysis tab
+      (`keyChecks` and `choiceStats` in `core/stats.ts`). A suggested key needs
+      most of the top scorers and most of the class to agree, and a warning needs
+      at least 2 more low than high scorers right, so small classes don't get
+      false alarms. One tap, then a confirming tap, changes the key and re-marks
+      every paper
+- [ ] Class list import, and matching the name on each paper to the list
+- [ ] Unit tests for every report's numbers, checked against a teacher's
+      hand-made report
+
+**Exit:** a teacher checks a quarterly exam and prints the MPS report and item
+analysis their school asks for without retyping anything.
+
+### Phase 5: Polish and launch
 - [ ] Settings page, exporting all data, deleting the account
 - [ ] Accessibility check (WCAG 2.1 AA), keyboard use, screen readers
 - [ ] Performance: landing page LCP under 2 s on a mid-range Android phone over 4G
 - [ ] Error monitoring and basic analytics
 - [ ] Deploy to production with a custom domain, and update the README
 - [ ] Test with 2 or 3 real teachers on real papers, then fix what they hit
+- [ ] Put the headline (§3) on the landing page, with the measured accuracy and
+      "We don't keep your students' papers"
 
-### Phase 5 (later): Phone app
+### Phase 6 (later): Phone app
 - [ ] Expo app in `mobile/`, built on OweMe's React Native components
 - [ ] Move `src/core/` to `packages/core/` so web and mobile share the same scoring
 - [ ] Use the phone's camera directly, with sheet edge detection
 - [ ] Calls the same backend API
 
-## 8. What carries over without changes
+### After launch
+The "Later" row in §3's priority table: essays with a rubric (H7), snap the answer
+key, test sets A and B, low-data mode, compare sections, progress over
+the year, sharing with co-teachers, and print-light sheets.
+
+## 9. What carries over without changes
 
 - The scoring rules, including lenient matching and Filipino true/false words
   (tama, mali, totoo)
@@ -214,24 +443,35 @@ come back, and the saved result appears on their laptop.
 - The OweMe design system and motion tokens
 - "The teacher confirms every score" as the core rule of checking
 
-## 9. Risks
+## 10. Risks
 
 | Risk | What to do about it |
 |---|---|
-| Claude API cost grows with teachers | Monthly photo cap, show usage in the app, and measure the cost per photo in Phase 3 before launch |
+| Claude API cost grows with teachers | Bubbles are read on the phone for free; only written answers and any-paper photos use Claude. Monthly cap on those, usage shown in the app, and the cost per paper measured in Phase 3 before launch |
+| On-phone reading fails on bad photos (shadows, folds, tilt) | Corner markers and straightening, a "retake" prompt when corners aren't found, and sending the whole sheet to Claude as a fallback |
 | Student data privacy | Don't store photos, use row-level security, publish a privacy policy, let teachers delete their account |
 | Weak school internet | Offline saving with a sync queue; photos wait in a queue until there's signal |
 | Misread answers | Keep flagging unclear answers and the teacher review step, and build a small set of test photos to check accuracy |
+| Any-paper reading is less accurate than the Tsek sheet | The Tsek sheet is the main feature; any paper is the option. Flag low-confidence answers, and only advertise "any paper" once the test set shows it works |
+| DepEd report formats differ by division | Get real templates from teachers first, and offer copy-to-Excel so teachers can paste into their own template |
+| GradeChum adds the same features | Stay free for single teachers, Android-friendly and offline; those are hard for a school-sales product to match |
 | The rewrite drags on | Phase 1 rebuilds what already exists first; new features come only after that |
 
-## 10. Decisions for you
+## 11. Decisions for you
 
-1. **Who pays for photo reading?** Tsek is free, but every photo costs money on
-   the Claude API. Options: a free monthly cap (for example 200 photos), a cheap
-   paid tier above that, or a school license. *Recommended:* start with a free cap
-   and measure the real cost per photo in Phase 3 before choosing.
+1. **Who pays for photo reading?** Bubbles on the Tsek sheet are read on the phone
+   and cost nothing. Written answers and any-paper photos cost money on the Claude
+   API. Options: a free monthly cap on those (for example 200 papers), a cheap paid
+   tier above that, or a school license. *Recommended:* keep bubble checking free
+   and unlimited, start with a free cap on the rest, and measure the real cost per
+   paper in Phase 3 before choosing.
 2. **Guest mode.** *Recommended:* keep it. Teachers can try Tsek without an
    account, and their work moves into the account when they sign up.
 3. **The Claude artifact version.** *Recommended:* keep it in `frontend/legacy/`
    until the new app does everything it does, then remove it.
-4. **Domain name.** Needed before the Phase 4 launch.
+4. **Domain name.** Needed before the Phase 5 launch.
+5. **Remedial quizzes and essays use Claude too.** They add to the API cost, like
+   photos. *Recommended:* count them against the same monthly cap.
+6. **Sending result slips to parents.** Printing is safe. Sending them by link or
+   Messenger shares student data outside the school. *Recommended:* print only at
+   first, and add sending only once the privacy policy covers it.

@@ -1,8 +1,11 @@
 /**
- * Whether the web app can read answer-sheet photos on its own.
- * Turn this on when the backend's POST /read-sheet ships (Phase 3, see
- * documents/PLAN.md). While it is off, the landing page says photo checking is
- * coming soon. Inside a Claude artifact, photos still work through the host,
- * whatever this says.
+ * What photo checking can do on the public web app today.
+ *
+ * Shaded bubbles on a printed Tsek sheet are read on the device (core/omr.ts),
+ * with no server. Written answers and other paper need the backend's
+ * POST /read-sheet (Phase 3, see documents/PLAN.md); until it ships, teachers
+ * type those from the pictures Tsek cuts out. Inside a Claude artifact, the host
+ * reads them, whatever this says.
  */
-export const PHOTO_READING_LIVE = false;
+export const BUBBLE_READING_LIVE = true;
+export const HANDWRITING_READING_LIVE = false;

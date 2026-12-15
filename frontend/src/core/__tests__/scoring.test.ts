@@ -10,12 +10,15 @@ import {
   itemMax,
   lev,
   makeReview,
+  mergeScanPage,
   norm,
   parseKeyPaste,
   parseSheetJSON,
   removeItemAt,
   rescore,
+  reviewFromScan,
   tfv,
+  wantsPage,
 } from '../scoring';
 import {
   diffLabel,
@@ -28,6 +31,7 @@ import {
   summary,
 } from '../stats';
 import { questionnaireHTML, sheetHTML } from '../sheet';
+import { layoutSheet } from '../sheetLayout';
 import { createSampleExam } from '../sample';
 import type { Exam, ExamItem, ExamResult } from '../types';
 
@@ -355,7 +359,12 @@ describe('key paste, prompt, review, exports, sample, and sheetHTML', () => {
     const html = sheetHTML({ ...exam, title: 'Quiz <1>' });
     expect(html).toContain('<title>Answer sheet - Quiz &lt;1&gt;</title>');
     expect(html).toContain('20 items');
-    expect(html).toContain('/ 26</div>');
+    expect(html).toContain('<em>/ 26</em>');
+    // 4 corner squares plus the "on" cells of the code strip, and one circle per option.
+    const lay = layoutSheet(exam);
+    const onCells = lay.pages[0].strip.filter(Boolean).length;
+    expect(html.match(/class="sq"/g)).toHaveLength(4 + onCells);
+    expect(html.match(/class="bb"/g)).toHaveLength(lay.pages[0].bubbles.length);
 
     const csv = resultsCSV(exam, results);
     expect(csv.split('\r\n')).toHaveLength(15);
@@ -414,5 +423,63 @@ describe('key paste, prompt, review, exports, sample, and sheetHTML', () => {
     expect(html).not.toContain('chloroplast_secret');
     expect(html).not.toContain('secret_petal');
     expect(html).not.toContain('secret_rubric_text');
+  });
+});
+
+describe('reviews from scanned Tsek sheets', () => {
+  const ex = makeExam([
+    { ...blankItem('mc'), key: 'B' },
+    { ...blankItem('mc'), key: 'C' },
+    { ...blankItem('tf'), key: 'T' },
+    { ...blankItem('id'), key: 'xylem' },
+  ]);
+
+  it('marks bubbles, keeps flags, and leaves written answers for the teacher', () => {
+    const r = reviewFromScan(ex, {
+      page: 0,
+      pageCount: 1,
+      items: [0, 1, 2, 3],
+      answers: [
+        { item: 0, ans: 'B', flag: '' },
+        { item: 1, ans: 'A,C', flag: 'multi' },
+        { item: 2, ans: 'T', flag: 'unclear' },
+      ],
+      crops: { name: 'data:name', items: { 3: 'data:id' } },
+    });
+    expect(r.source).toBe('sheet');
+    expect(r.rows.map((x) => [x.ans, x.earned, x.flag])).toEqual([
+      ['B', 1, ''],
+      ['A,C', 0, 'multi'],
+      ['T', 1, 'unclear'],
+      ['', 0, ''],
+    ]);
+    expect(r.crops?.items[3]).toBe('data:id');
+  });
+
+  it('adds page 2 to the same paper, and only once', () => {
+    const p1 = reviewFromScan(ex, {
+      page: 0,
+      pageCount: 2,
+      items: [0, 1],
+      answers: [
+        { item: 0, ans: 'B', flag: '' },
+        { item: 1, ans: 'C', flag: '' },
+      ],
+    });
+    const page2 = {
+      page: 1,
+      pageCount: 2,
+      items: [2, 3],
+      answers: [{ item: 2, ans: 'F', flag: '' as const }],
+      crops: { items: { 3: 'data:id' } },
+    };
+    expect(wantsPage(p1, ex.id, page2)).toBe(true);
+    const both = mergeScanPage(ex, { ...p1, name: 'Ana' }, page2);
+    expect(both.name).toBe('Ana');
+    expect(both.pages).toEqual([0, 1]);
+    expect(both.rows.map((x) => x.ans)).toEqual(['B', 'C', 'F', '']);
+    expect(both.crops?.items[3]).toBe('data:id');
+    expect(wantsPage(both, ex.id, page2)).toBe(false);
+    expect(wantsPage({ ...p1, rid: 'saved' }, ex.id, page2)).toBe(false);
   });
 });

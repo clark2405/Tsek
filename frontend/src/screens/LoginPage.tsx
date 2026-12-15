@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { TsekLogo } from '../components/Brand';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Icon } from '../components/Icon';
@@ -87,10 +88,7 @@ export function LoginPage() {
     <div className={`entryShell${navAnim ? ' anim' : ''}`}>
       <aside className="entryShowcase" aria-label="Product preview">
         <Link to="/" className="brandMark">
-          <span className="brandBadge" aria-hidden="true">
-            <Icon name="check" size={18} strokeWidth={2.8} />
-          </span>
-          Tsek
+          <TsekLogo markSize={34} wordmarkHeight={21} />
         </Link>
         <p className="heroTitle" style={{ fontSize: 'clamp(40px, 4.4vw, 64px)' }}>
           Your red pen is on vacation.

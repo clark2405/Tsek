@@ -127,7 +127,9 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
   const results: ExamResult[] = names.map((nm) => {
     const ab = 0.35 + rnd() * 0.6;
     const rows = ex.items.map((it, i) => {
-      const ok = rnd() < ab * hard[i] * 1.35;
+      // Stronger students get more right on every item, as in a real class, so
+      // the sample's item analysis (and key checks) look like a real one.
+      const ok = rnd() < Math.min(0.97, Math.max(0.03, hard[i] * 0.9 + (ab - 0.65) * 1.6));
       let ans = '';
       let ai: number | null = null;
       if (it.type === 'mc') {

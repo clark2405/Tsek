@@ -5,6 +5,7 @@ import type {
   FlagType,
   ItemType,
   ResultRow,
+  ReviewCrops,
   ReviewDraft,
   SheetReadOutput,
 } from './types';
@@ -267,6 +268,66 @@ export function makeReview(
     url: q?.url || '',
     rows,
   };
+}
+
+/** One page of a Tsek sheet, read on the device (see omr.ts and lib/sheetScan.ts). */
+export interface ScannedPage {
+  page: number;
+  pageCount: number;
+  items: number[];
+  answers: Array<{ item: number; ans: string; flag: '' | 'unclear' | 'multi' }>;
+  crops?: ReviewCrops;
+}
+
+function scannedOutput(scan: ScannedPage): SheetReadOutput {
+  return {
+    answers: scan.answers.map((a) => ({
+      n: a.item + 1,
+      answer: a.ans,
+      unclear: a.flag === 'unclear',
+    })),
+  };
+}
+
+export function reviewFromScan(
+  ex: Exam,
+  scan: ScannedPage,
+  q?: { id?: string; url?: string } | null
+): ReviewDraft {
+  return {
+    ...makeReview(ex, scannedOutput(scan), q),
+    source: 'sheet',
+    pages: [scan.page],
+    pageCount: scan.pageCount,
+    crops: { name: scan.crops?.name, items: { ...(scan.crops?.items || {}) } },
+  };
+}
+
+/** Add another page of the same student's sheet to their open review. */
+export function mergeScanPage(ex: Exam, review: ReviewDraft, scan: ScannedPage): ReviewDraft {
+  const fresh = makeReview(ex, scannedOutput(scan), null);
+  const onPage = new Set(scan.items);
+  return {
+    ...review,
+    rows: review.rows.map((r, i) => (onPage.has(i) ? fresh.rows[i] : r)),
+    pages: [...new Set([...(review.pages || []), scan.page])].sort((a, b) => a - b),
+    crops: {
+      name: review.crops?.name || scan.crops?.name,
+      items: { ...(review.crops?.items || {}), ...(scan.crops?.items || {}) },
+    },
+  };
+}
+
+/** True when this review is a multi-page sheet still missing the scanned page. */
+export function wantsPage(review: ReviewDraft, examId: string, scan: ScannedPage): boolean {
+  return (
+    review.examId === examId &&
+    !review.rid &&
+    review.source === 'sheet' &&
+    (review.pageCount || 1) === scan.pageCount &&
+    scan.pageCount > 1 &&
+    !(review.pages || []).includes(scan.page)
+  );
 }
 
 export function buildSheetPrompt(ex: Exam): string {

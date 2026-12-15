@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { TsekLogo } from '../components/Brand';
 import { Button } from '../components/Button';
 import { SyncChip } from '../components/Chip';
 import { Fab } from '../components/Fab';
@@ -44,10 +45,7 @@ function AppTopBar() {
     <header className="appTopBar">
       <div className="appTopLeft">
         <Link to="/" className="brandMark">
-          <span className="brandBadge" aria-hidden="true">
-            <Icon name="check" size={18} strokeWidth={2.8} />
-          </span>
-          Tsek
+          <TsekLogo markSize={32} wordmarkHeight={20} />
         </Link>
         <span className="over">{label}</span>
         <SyncChip state={syncState} />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { TsekLogo } from '../components/Brand';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Icon } from '../components/Icon';
@@ -109,6 +110,9 @@ export function OnboardingPage() {
   return (
     <div className={`entryShell${navAnim ? ' anim' : ''}`}>
       <aside className="entryShowcase" aria-label="Teacher desk preview">
+        <Link to="/" className="brandMark">
+          <TsekLogo markSize={34} wordmarkHeight={21} />
+        </Link>
         <div className="over">Live desk preview</div>
         <p className="heroTitle" style={{ fontSize: 'clamp(36px, 4vw, 56px)' }}>
           {displayName.trim() || name.trim() || "Ma'am Reyes"}’s Desk

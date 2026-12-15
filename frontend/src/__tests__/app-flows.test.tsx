@@ -5,9 +5,11 @@ import { hydrateRoot } from 'react-dom/client';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { StartupScreen } from '../components/StartupScreen';
 import { renderRoute } from '../entry-prerender';
 import { toUrlPath } from '../lib/basePath';
 import { GUEST_BACKUP_KEY, GUEST_LS_KEY } from '../lib/storage';
+import { auto, blankItem } from '../core/scoring';
 
 function renderAt(initialRoute: string) {
   return render(
@@ -63,8 +65,9 @@ describe('Phase 1 & Phase 2 user flows', () => {
 
     // Switch to Check tab and type manual answers
     await user.click(screen.getByRole('tab', { name: /^Check$/i }));
-    // Without photo reading, the Check tab says so in plain words (no "Phase 3" jargon).
-    expect(screen.getByText(/Photo checking is coming soon/i)).toBeInTheDocument();
+    // The Check tab explains sheet reading in plain words (no "Phase 3" jargon).
+    expect(screen.getByText(/Snap each Tsek sheet/i)).toBeInTheDocument();
+    expect(screen.getByText(/reads the shaded bubbles right on this device/i)).toBeInTheDocument();
     expect(screen.queryByText(/Phase 3|legacy/i)).toBeNull();
     await user.click(screen.getAllByRole('button', { name: /Type answers/i })[0]);
 
@@ -196,10 +199,41 @@ describe('Phase 1 & Phase 2 user flows', () => {
     });
   });
 
-  it('Phase 2: landing page says photo checking is coming soon while it is off', async () => {
+  it('Analysis: spots a wrong key and fixes it, re-marking every paper', async () => {
+    const user = userEvent.setup();
+    const items = [
+      { ...blankItem('mc'), key: 'B' }, // keyed wrong: strong students all chose C
+      ...Array.from({ length: 10 }, () => ({ ...blankItem('mc'), key: 'A' })),
+    ];
+    const exam = { id: 'e_fix', title: 'Fix me', subject: '', section: '', lenient: false, at: 0, items };
+    const results = Array.from({ length: 16 }, (_, s) => {
+      const answers = [s >= 6 ? 'C' : 'B', ...Array.from({ length: 10 }, (_, j) => (s >= j + 1 ? 'A' : 'B'))];
+      const rows = answers.map((ans, i) => ({ ans, earned: auto(items[i], ans, false, {}).earned, flag: '' }));
+      const total = rows.reduce((t, r) => t + r.earned, 0);
+      return { id: `r${s}`, examId: 'e_fix', name: `Student ${s}`, section: '', at: s, rows, total, max: 11 };
+    });
+    window.localStorage.setItem(GUEST_LS_KEY, JSON.stringify({ exams: [exam], results }));
+
+    renderAt('/app/exam/e_fix?tab=analysis');
+    expect(await screen.findByText(/Check your key/i)).toBeInTheDocument();
+    expect(screen.getByText(/of your top scorers chose/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Make C the key/i }));
+    await user.click(screen.getByRole('button', { name: /Tap again to re-mark 16 papers/i }));
+
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem(GUEST_LS_KEY) || '{}');
+      expect(saved.exams[0].items[0].key).toBe('C');
+      // Student 15 chose C: now right on item 1, so 11 / 11.
+      expect(saved.results.find((r: { id: string }) => r.id === 'r15').total).toBe(11);
+    });
+    expect(screen.queryByText(/Check your key/i)).toBeNull();
+  });
+
+  it('landing page says bubbles are read now and handwriting is coming soon', async () => {
     renderAt('/');
-    expect(await screen.findByText(/For now, type each paper’s answers/i)).toBeInTheDocument();
-    expect(screen.getByText(/Coming soon: reads bubbles and handwriting/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Reading handwriting\. Tsek reads shaded bubbles now/i)).toBeInTheDocument();
+    expect(screen.getByText(/Reads shaded bubbles on your phone, even offline/i)).toBeInTheDocument();
     expect(screen.queryByText(/Offline queue/i)).toBeNull();
   });
 
@@ -332,5 +366,20 @@ describe('Phase 1 & Phase 2 user flows', () => {
     expect(meta?.content).toBe('light dark');
     expect(window.localStorage.getItem('color-scheme')).toBeNull();
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('Brand: renders custom Tsek mark and wordmark lockup across landing and startup screen', () => {
+    const { container } = renderAt('/');
+    const brandLink = screen.getByRole('link', { name: 'Tsek' });
+    expect(brandLink.querySelector('svg.brandMarkSvg[viewBox="0 0 64 64"]')).not.toBeNull();
+    expect(brandLink.querySelector('svg.brandWordmark[viewBox="0 0 132 48"]')).not.toBeNull();
+    expect(container.querySelector('.footerGiant svg.footerWordmark[viewBox="0 0 156 48"]')).not.toBeNull();
+
+    cleanup();
+    const { container: startupContainer } = render(<StartupScreen />);
+    expect(screen.getByRole('status', { name: 'Starting Tsek' })).toBeInTheDocument();
+    expect(startupContainer.querySelector('svg.brandMarkSvg path.startupPath')).not.toBeNull();
+    expect(startupContainer.querySelector('svg.brandWordmark')).not.toBeNull();
+    expect(screen.getByText(/Checking session/i)).toBeInTheDocument();
   });
 });

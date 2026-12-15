@@ -3,22 +3,29 @@
 A free exam checker for teachers, inspired by [GradeChum](https://chum-app.pages.dev/).
 
 Make an answer key, print the answer sheet Tsek generates, then photograph each
-student's paper. Claude reads the answers, Tsek marks them against the key, and
-the teacher confirms every score before it is saved.
+student's paper. Tsek reads the shaded bubbles on the device, marks them against
+the key, and the teacher confirms every score before it is saved.
 
 **Try it:** [clark2405.github.io/Tsek](https://clark2405.github.io/Tsek/). The
-public demo has no photo reading and saves only in your browser. For the full
-version, open Tsek as a Claude artifact (see below).
+public demo reads bubbles but not handwriting yet (you type written answers from
+pictures Tsek cuts out), and saves only in your browser. Inside a Claude artifact,
+Claude also reads handwriting (see below).
 
 ## Features
 
 - **Answer keys:** multiple choice, true/false, identification (alternate
   answers with `|`), enumeration ("give any 3 of these"), and essays with a
   rubric. Paste a whole key at once, like `BCADB ACDBA`.
-- **Printable answer sheet:** an A4 sheet with bubbles, lines and essay boxes.
-- **Photo checking:** Claude transcribes each sheet. Unclear answers, near-miss
-  spellings and AI-suggested essay scores are highlighted for review, and any
-  mark can be flipped by hand.
+- **Printable answer sheet:** fits A4 and short bond, with bubbles, lines, essay
+  boxes, four black corner squares, and a code strip that says which exam, key
+  and page it is. Long exams run to up to 4 pages.
+- **Photo checking on the device:** Tsek finds the corner squares, straightens
+  the photo and measures every bubble, with no internet
+  ([`core/omr.ts`](frontend/src/core/omr.ts)). Double marks, light marks and poor
+  erasures are flagged. Written answers show as straightened pictures to type
+  from. Inside a Claude artifact, other paper and handwriting go to Claude.
+  Unclear answers, near-miss spellings and AI-suggested essay scores are
+  highlighted for review, and any mark can be flipped by hand.
 - **Re-marking:** fix a wrong key and every saved paper is re-marked. Marks you
   changed by hand are kept.
 - **Results:** mean, SD, highest/lowest, class MPS with DepEd mastery level,
@@ -33,8 +40,8 @@ with static prerendering for `/`, `/login`, `/privacy`, `/terms`, and `/404`.
 Guest mode works offline in the browser (`localStorage`), and sign-in / onboarding
 integrate with Supabase Auth (with a local preview fallback when `.env` keys are unset).
 
-Photo reading isn't in the web app yet: it arrives with the backend in Phase 3.
-Until then, teachers type answers in. Without Supabase keys (as on the GitHub
+Bubble reading runs in the browser. Reading handwriting needs the backend, which
+arrives in Phase 3; until then, teachers type written answers. Without Supabase keys (as on the GitHub
 Pages demo) there are no real accounts, and everything is saved in that browser only.
 
 The original single-file [Claude artifact](https://claude.ai) build is preserved at

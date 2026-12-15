@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { TsekLogo, TsekWordmark } from '../components/Brand';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Icon } from '../components/Icon';
@@ -7,7 +8,7 @@ import { Reveal, useNavAnim } from '../components/Reveal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../lib/auth';
-import { PHOTO_READING_LIVE } from '../lib/features';
+import { HANDWRITING_READING_LIVE } from '../lib/features';
 import { useStore } from '../lib/storage';
 
 const DESK_TABS = [
@@ -88,10 +89,7 @@ export function LandingPage() {
     <div ref={rootRef} className={`landingShell${navAnim ? ' anim' : ''}`}>
       <header className="topNav rv" style={{ '--i': 0 } as React.CSSProperties}>
         <Link to="/" className="brandMark">
-          <span className="brandBadge" aria-hidden="true">
-            <Icon name="check" size={18} strokeWidth={2.8} />
-          </span>
-          Tsek
+          <TsekLogo markSize={34} wordmarkHeight={21} />
         </Link>
         <nav className="navLinks" aria-label="Primary">
           <a href="#how-it-works" className="navLink hideMobile">
@@ -127,7 +125,7 @@ export function LandingPage() {
               <h1 className="heroTitle">Paper exams, checked in one snap.</h1>
             </Reveal>
             <Reveal as="p" index={2} className="heroLead">
-              Print the test &amp; A4 sheet. Snap the stack. Confirm every score.
+              Print the test &amp; answer sheet. Snap the stack. Confirm every score.
             </Reveal>
             <Reveal index={3} className="heroCtas">
               <Link to={status === 'authenticated' ? '/app' : '/login'} className="btn pri press">
@@ -138,10 +136,12 @@ export function LandingPage() {
                 Try sample class
               </Button>
             </Reveal>
-            {!PHOTO_READING_LIVE && (
+            {!HANDWRITING_READING_LIVE && (
               <Reveal as="p" index={4} className="small comingSoon">
                 <Chip>Coming soon</Chip>
-                <span>Photo checking. For now, type each paper’s answers and Tsek marks them.</span>
+                <span>
+                  Reading handwriting. Tsek reads shaded bubbles now; you type the written answers.
+                </span>
               </Reveal>
             )}
           </div>
@@ -519,9 +519,9 @@ export function LandingPage() {
               <span className="over">02 · Snap</span>
               <h3 className="h3">Snap each sheet</h3>
               <p className="soft">
-                {PHOTO_READING_LIVE
+                {HANDWRITING_READING_LIVE
                   ? 'Reads bubbles and handwriting. Photos never saved.'
-                  : 'Coming soon: reads bubbles and handwriting. Type answers in for now.'}
+                  : 'Reads shaded bubbles on your phone, even offline. Handwriting is coming soon.'}
               </p>
             </article>
 
@@ -696,7 +696,10 @@ export function LandingPage() {
 
       <footer className="editorialFooter">
         <div>
-          <div className="footerGiant">TSEK ✓</div>
+          <div className="footerGiant">
+            <TsekWordmark height={96} showTick className="footerWordmark" />
+            <span className="visually-hidden">Tsek</span>
+          </div>
           <p className="soft" style={{ marginTop: 10 }}>
             Your red pen is on vacation.
           </p>

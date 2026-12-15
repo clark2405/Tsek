@@ -8,7 +8,7 @@ const META: Record<string, { title: string; description: string }> = {
   '/': {
     title: 'Tsek — Exam Checker for Teachers',
     description:
-      'Build an answer key, print an A4 answer sheet, photograph students’ papers, and get instant scores, DepEd MPS, and item analysis.',
+      'Build an answer key, print an answer sheet, photograph students’ papers, and get instant scores, DepEd MPS, and item analysis.',
   },
   '/login': {
     title: 'Sign in — Tsek',
