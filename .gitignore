@@ -14,3 +14,7 @@ coverage/
 # OS & logs
 .DS_Store
 *.log
+
+# Rust core: build output, and the WebAssembly copy the app loads (npm run build:wasm)
+core/target/
+frontend/src/wasm/
