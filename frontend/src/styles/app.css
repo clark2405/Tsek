@@ -1847,7 +1847,7 @@ textarea.in {
 .heroSheetWrap {
   flex: 1 1 440px;
   position: relative;
-  height: 540px;
+  height: 500px;
   max-width: 540px;
   width: 100%;
   margin: 0 auto;
@@ -2127,7 +2127,7 @@ textarea.in {
     min-height: 0;
   }
   .heroSheetWrap {
-    height: 500px;
+    height: 480px;
   }
 }
 
