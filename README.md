@@ -64,11 +64,22 @@ paper, the photo sits beside the answers so they can be compared line by line.
 
 ## Design
 
-Tsek is a sibling of [OweMe](https://github.com/clark2405/OweME) and reuses
-its design system: the warm off-white palette with one coral accent, tonal
-chips, bento stat tiles, slim list rows, the floating action button, and
-OweMe's motion tokens. See [`.claude/skills/offbrand-design/SKILL.md`](.claude/skills/offbrand-design/SKILL.md).
-§7 maps every Tsek component to the OweMe file it comes from.
+Tsek uses **Tinta**, a design language taken from a checked paper:
+
+- **Colours:** bond paper `#F6F5F0`, ink `#12142B`, highlighter `#E4FF3C`
+  (only as a fill, with ink on top), red pen `#E0301E` (only for marks),
+  and the blue rule `#DCE4F3`. Dark mode is **Pisara**, chalk on a green
+  board (`#14231C`, `#EDEFE6`).
+- **Type:** Bricolage Grotesque for headlines and numbers, Inter Tight for
+  the interface, JetBrains Mono for keys and small labels, and Caveat for
+  red-pen marks.
+- **Motifs:** the ✓ in the wordmark, answer bubbles on the tabs, a
+  red-pen circle around scores, a highlighter sweep behind one word of a
+  headline, the edge of a paper stack on cards, and ruled paper behind the
+  app.
+
+The tokens live in [`frontend/src/styles/tokens.css`](frontend/src/styles/tokens.css).
+Every animation stops when the phone asks for reduced motion.
 
 ## Project layout
 

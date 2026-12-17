@@ -111,9 +111,10 @@ export function LoginPage() {
             <Chip tone="mint">96.2%</Chip>
           </div>
           <div className="bento">
-            <div className="total" aria-label="Confirmed score 25 of 26">
+            <div className="total">
               <PenRing />
-              <span className="hand" aria-hidden="true">
+              <span className="visually-hidden">Confirmed score: </span>
+              <span className="hand">
                 <span className="numeral">25</span>
                 <span className="of">/26</span>
               </span>

@@ -52,6 +52,8 @@ export function LandingPage() {
   const [marks, setMarks] = useState<boolean[]>(() =>
     HERO_ROWS.map((row) => row.shaded === row.key)
   );
+  // Marks draw one after another on load; a mark the visitor flips draws at once.
+  const [touched, setTouched] = useState<boolean[]>(() => HERO_ROWS.map(() => false));
   const heroScore = HERO_REST + marks.filter(Boolean).length;
 
   const startTo = status === 'authenticated' ? '/app' : '/login';
@@ -150,9 +152,16 @@ export function LandingPage() {
                         type="button"
                         className="markBtn press"
                         aria-label={`Sample item ${i + 1}: ${ok ? 'right' : 'wrong'}. Tap to flip.`}
-                        onClick={() => setMarks((prev) => prev.map((m, k) => (k === i ? !m : m)))}
+                        onClick={() => {
+                          setMarks((prev) => prev.map((m, k) => (k === i ? !m : m)));
+                          setTouched((prev) => prev.map((t, k) => t || k === i));
+                        }}
                       >
-                        {ok ? <PenCheck delay={0.3 * i} /> : <PenCross delay={0.3 * i} />}
+                        {ok ? (
+                          <PenCheck delay={touched[i] ? 0 : 0.3 * i} />
+                        ) : (
+                          <PenCross delay={touched[i] ? 0 : 0.3 * i} />
+                        )}
                       </button>
                     </div>
                   );

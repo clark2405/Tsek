@@ -581,9 +581,10 @@ export function CheckTab({
                 flexWrap: 'wrap',
               }}
             >
-              <div className="total" aria-label={`Score ${fmt(displayTotal)} of ${fmt(mx)}`}>
+              <div className="total">
                 <PenRing />
-                <span className="hand" aria-hidden="true">
+                <span className="visually-hidden">Score: </span>
+                <span className="hand">
                   <span className="numeral">{fmt(displayTotal)}</span>
                   <span className="of">/{fmt(mx)}</span>
                 </span>
