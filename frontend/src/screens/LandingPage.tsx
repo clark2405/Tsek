@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { TsekWordmark } from '../components/Brand';
+import { PenCheck, PenCross, PenRing } from '../components/PenMarks';
 import { Reveal, useNavAnim } from '../components/Reveal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
@@ -29,31 +30,6 @@ const QUESTION_TYPES = [
   'MPS',
   'item analysis',
 ];
-
-function CheckMark({ delay = 0 }: { delay?: number }) {
-  return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24">
-      <path className="penStroke" style={{ animationDelay: `${delay}s` }} d="M4 13 L10 19 L21 5" />
-    </svg>
-  );
-}
-
-function CrossMark({ delay = 0 }: { delay?: number }) {
-  return (
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24">
-      <path className="penStroke" style={{ animationDelay: `${delay}s` }} d="M5 5 L19 19 M19 5 L5 19" />
-    </svg>
-  );
-}
-
-/** A loose red-pen loop drawn around a score. */
-function PenRing({ className = '' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 190 90" className={`penRing ${className}`.trim()}>
-      <path d="M24 50 C18 18 84 6 136 10 C180 14 186 40 176 60 C162 84 94 86 52 80 C22 76 10 56 32 32" />
-    </svg>
-  );
-}
 
 function Bubbles({ count, filled, size = 'lg' }: { count: number; filled: number; size?: 'lg' | 'sm' }) {
   return (
@@ -176,7 +152,7 @@ export function LandingPage() {
                         aria-label={`Sample item ${i + 1}: ${ok ? 'right' : 'wrong'}. Tap to flip.`}
                         onClick={() => setMarks((prev) => prev.map((m, k) => (k === i ? !m : m)))}
                       >
-                        {ok ? <CheckMark delay={0.3 * i} /> : <CrossMark delay={0.3 * i} />}
+                        {ok ? <PenCheck delay={0.3 * i} /> : <PenCross delay={0.3 * i} />}
                       </button>
                     </div>
                   );

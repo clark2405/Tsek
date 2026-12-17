@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { TsekLogo } from '../components/Brand';
+import { TsekWordmark } from '../components/Brand';
 import { Button } from '../components/Button';
 import { SyncChip } from '../components/Chip';
 import { Fab } from '../components/Fab';
@@ -44,15 +44,15 @@ function AppTopBar() {
   return (
     <header className="appTopBar">
       <div className="appTopLeft">
-        <Link to="/" className="brandMark">
-          <TsekLogo markSize={32} wordmarkHeight={20} />
+        <Link to="/" className="brandMark" aria-label="Tsek home">
+          <TsekWordmark height={19} />
         </Link>
-        <span className="over">{label}</span>
+        <span className="over hideNarrow">{label}</span>
         <SyncChip state={syncState} />
       </div>
       <div className="headActions">
         <ThemeToggle />
-        <Link to="/" className="navLink">
+        <Link to="/" className="navLink hideNarrow">
           Home
         </Link>
         {status === 'authenticated' ? (

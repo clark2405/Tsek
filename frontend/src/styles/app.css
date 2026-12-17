@@ -31,8 +31,9 @@
   }
 }
 
-/* The landing has its own big type; the margin line would cut through it. */
-.amb[data-variant="landing"]::before {
+/* The margin line only sits beside the one-column app. Elsewhere it would cut through type. */
+.amb:not([data-variant="home"]):not([data-variant="exam"])::before,
+.isWide .amb::before {
   display: none;
 }
 
@@ -151,7 +152,12 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.label > .over {
+  white-space: nowrap;
 }
 
 .list {
@@ -473,11 +479,12 @@
   height: 44px;
   padding: 0 18px;
   font-size: 15px;
-  background: var(--warm);
+  background: var(--sunken);
 }
 
 .btn.pill:hover {
   background: var(--sand);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
 .btn.full {
@@ -664,6 +671,34 @@
   color: var(--bg);
 }
 
+.seg.bubbles button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.segBub {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  transition: background-color 0.24s var(--expo);
+}
+
+.seg.bubbles button[aria-selected="true"] .segBub {
+  background: light-dark(var(--accent), currentColor);
+  border-color: light-dark(var(--accent), currentColor);
+}
+
+@media (max-width: 400px) {
+  .seg.bubbles .segBub {
+    display: none;
+  }
+}
+
 .seg.sm {
   display: inline-grid;
   margin: 0;
@@ -713,10 +748,11 @@ textarea.in {
 }
 
 .big {
-  font-size: 34px;
+  font-family: var(--mono);
+  font-size: 30px;
   line-height: 42px;
-  font-weight: 800;
-  letter-spacing: -1px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 10px 16px;
 }
@@ -807,6 +843,7 @@ textarea.in {
 
 .num {
   flex: none;
+  font-family: var(--mono);
   min-width: 32px;
   height: 32px;
   padding: 0 6px;
@@ -969,7 +1006,7 @@ textarea.in {
 }
 
 .qi.on {
-  box-shadow: 0 0 0 2.5px var(--accent), var(--card);
+  box-shadow: 0 0 0 2.5px var(--ink), var(--card);
 }
 
 .qi .ph {
@@ -994,9 +1031,9 @@ textarea.in {
 
 .sheet {
   background: var(--surface);
-  border-radius: 32px;
+  border-radius: 22px;
   padding: 20px 16px 16px;
-  box-shadow: var(--lift);
+  box-shadow: var(--stack), var(--lift);
   display: grid;
   gap: 16px;
 }
@@ -1007,23 +1044,37 @@ textarea.in {
   align-items: center;
 }
 
+/* The score, circled in red pen. */
 .total {
+  position: relative;
+  width: 168px;
+  height: 92px;
+  margin-left: -8px;
+}
+
+.total .hand {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  color: var(--pen);
+  white-space: nowrap;
 }
 
 .total .numeral {
-  font-size: 56px;
-  line-height: 56px;
-  letter-spacing: -2.4px;
+  font: 700 50px/1 var(--hand);
+  letter-spacing: 0;
 }
 
 .total .of {
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--faint);
-  letter-spacing: -0.6px;
+  font: 700 34px/1 var(--hand);
+}
+
+.who .in {
+  font: 800 24px/1.15 var(--display);
+  letter-spacing: -0.03em;
+  min-height: 52px;
 }
 
 .rlist {
@@ -1040,6 +1091,16 @@ textarea.in {
   align-items: center;
   padding: 10px 0;
   border-top: 1px solid var(--line);
+}
+
+.rr .num {
+  font: 700 14px var(--mono);
+  color: var(--soft);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
 }
 
 .rr .in {
@@ -1059,16 +1120,32 @@ textarea.in {
 
 .rr .sub b {
   color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+/* A flagged answer gets the highlighter: look here first. */
+.rr.fl {
+  background: var(--accentS);
+  border-top-color: transparent;
+  border-radius: 16px;
+  margin: 4px -10px;
+  padding: 10px;
+}
+
+.rr.fl + .rr {
+  border-top-color: transparent;
 }
 
 .rr.fl .sub i {
   font-style: normal;
-  color: var(--accentP);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .rr.fl .num {
-  background: var(--accentS);
-  color: var(--accentP);
+  background: var(--accent);
+  color: var(--onAccent);
 }
 
 .crop {
@@ -1192,12 +1269,13 @@ textarea.in {
   display: block;
   height: 100%;
   border-radius: 4px;
-  background: var(--mintI);
+  background: var(--ink);
   transform-origin: left;
 }
 
+/* Under half the class got it: the red pen. */
 .bar.low i {
-  background: var(--accent);
+  background: var(--pen);
 }
 
 .anim .bar i {
@@ -1262,7 +1340,7 @@ textarea.in {
 }
 
 .choices .bar i {
-  background: var(--faint);
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
 }
 
 .choices .cnt {
@@ -1272,16 +1350,16 @@ textarea.in {
 
 .choices li.key .opt,
 .choices li.key .cnt {
-  color: var(--mintI);
+  color: var(--ink);
 }
 
 .choices li.key .bar i {
-  background: var(--mintI);
+  background: var(--ink);
 }
 
 .choices li.upper .bar i,
 .choices li.pull .bar i {
-  background: var(--accent);
+  background: var(--pen);
 }
 
 .choices .tag {
@@ -1293,7 +1371,7 @@ textarea.in {
 
 .choices li.upper .tag,
 .choices li.pull .tag {
-  color: var(--accentP);
+  color: var(--danger);
 }
 
 .choices li.dead .tag {
@@ -1391,18 +1469,28 @@ textarea.in {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 2px 0 18px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 2px 0 14px;
+  margin-bottom: 22px;
+  border-bottom: 1.5px solid var(--ink);
 }
 
 .appTopLeft {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.appTopBar .headActions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+@media (max-width: 520px) {
+  .hideNarrow {
+    display: none !important;
+  }
 }
 
 /* Laptop layout: full-width split workspace (left list, right active exam or studio). */
@@ -2107,6 +2195,12 @@ textarea.in {
   background: #2A2D47;
   display: grid;
   place-items: center;
+}
+
+.miniPhoto.framing {
+  width: min(240px, 100%);
+  height: 150px;
+  margin-bottom: 4px;
 }
 
 .miniPhoto .paper {

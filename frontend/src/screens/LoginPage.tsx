@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { TsekLogo } from '../components/Brand';
+import { TsekWordmark } from '../components/Brand';
+import { PenRing } from '../components/PenMarks';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Icon } from '../components/Icon';
@@ -87,11 +88,11 @@ export function LoginPage() {
   return (
     <div className={`entryShell${navAnim ? ' anim' : ''}`}>
       <aside className="entryShowcase" aria-label="Product preview">
-        <Link to="/" className="brandMark">
-          <TsekLogo markSize={34} wordmarkHeight={21} />
+        <Link to="/" className="brandMark" aria-label="Tsek home">
+          <TsekWordmark height={23} />
         </Link>
         <p className="heroTitle" style={{ fontSize: 'clamp(40px, 4.4vw, 64px)' }}>
-          Your red pen is on vacation.
+          Your red pen is <span className="hl">on vacation.</span>
         </p>
         <p className="heroLead">
           {isPreviewAuth
@@ -99,8 +100,8 @@ export function LoginPage() {
             : 'Answer keys, printable A4 sheets, and DepEd MPS—synced across your phone and laptop.'}
         </p>
 
-        <div className="card" style={{ maxWidth: 440, padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="card showPaper" style={{ maxWidth: 440, padding: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div>
               <div className="over">Sample paper</div>
               <div className="h3" style={{ marginTop: 4 }}>
@@ -110,14 +111,15 @@ export function LoginPage() {
             <Chip tone="mint">96.2%</Chip>
           </div>
           <div className="bento">
-            <div className="stat" style={{ padding: 14 }}>
-              <span className="numeral" style={{ fontSize: 30, lineHeight: '32px' }}>
-                25/26
+            <div className="total" aria-label="Confirmed score 25 of 26">
+              <PenRing />
+              <span className="hand" aria-hidden="true">
+                <span className="numeral">25</span>
+                <span className="of">/26</span>
               </span>
-              <span className="small">confirmed score</span>
             </div>
-            <div className="stat dark" style={{ padding: 14 }}>
-              <span className="numeral acc" style={{ fontSize: 30, lineHeight: '32px' }}>
+            <div className="stat hi" style={{ padding: 14 }}>
+              <span className="numeral" style={{ fontSize: 34, lineHeight: '36px' }}>
                 86.4%
               </span>
               <span className="small">class MPS</span>

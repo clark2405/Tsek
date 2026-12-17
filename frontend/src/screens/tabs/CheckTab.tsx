@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { Fab } from '../../components/Fab';
 import { Art, Icon } from '../../components/Icon';
+import { PenRing } from '../../components/PenMarks';
 import { Reveal } from '../../components/Reveal';
 import { triggerConfetti, useToast } from '../../components/Toast';
 import {
@@ -445,7 +446,13 @@ export function CheckTab({
 
       {!review && (
         <Reveal index={3} className="empty">
-          <Art name="camera" />
+          <div className="miniPhoto framing" aria-hidden="true">
+            <span className="paper" />
+            <span className="corner tl" />
+            <span className="corner tr" />
+            <span className="corner bl" />
+            <span className="corner br" />
+          </div>
           <p className="h3">Snap each Tsek sheet</p>
           <p className="soft">
             Print answer sheets from the Key tab. Snap each paper flat, with all 4 black corners
@@ -574,9 +581,12 @@ export function CheckTab({
                 flexWrap: 'wrap',
               }}
             >
-              <div className="total">
-                <span className="numeral">{fmt(displayTotal)}</span>
-                <span className="of">/ {fmt(mx)}</span>
+              <div className="total" aria-label={`Score ${fmt(displayTotal)} of ${fmt(mx)}`}>
+                <PenRing />
+                <span className="hand" aria-hidden="true">
+                  <span className="numeral">{fmt(displayTotal)}</span>
+                  <span className="of">/{fmt(mx)}</span>
+                </span>
               </div>
               <Chip tone={mpsTone(mx ? (currentTotal / mx) * 100 : 0)}>
                 {pct(currentTotal, mx)}

@@ -41,7 +41,8 @@ export function useToast() {
 export function triggerConfetti(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const colors = ['#FFCE83', '#63C99A', '#FF8A5C', '#B79CE0'];
+  // Highlighter, red pen, blue rule and ink: the colours on a checked paper.
+  const colors = ['#E4FF3C', '#E0301E', '#8FA6E0', '#12142B'];
   for (let k = 0; k < 40; k++) {
     const el = document.createElement('i');
     el.className = 'cf';

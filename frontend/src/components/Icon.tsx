@@ -111,37 +111,22 @@ export function Icon({ name, size = 20, strokeWidth = 2.2, color = 'currentColor
 
 export type ArtName = 'papers' | 'hourglass' | 'camera';
 
+/** Small paper-and-ink drawings for empty states. They stay paper-white in dark mode. */
 export function Art({ name }: { name: ArtName }) {
   if (name === 'papers') {
     return (
       <svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6.2 6.6 15 5.2l1.9 12.6-8.8 1.4Z" fill="#E6CBA4" />
-        <path
-          d="M5 5h9.5L18 8.5V20H5Z"
-          fill="#FFF7EC"
-          stroke="#CDAE83"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M14.5 5v3.5H18"
-          fill="#F2E1C4"
-          stroke="#CDAE83"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
-        />
-        <circle cx="8.2" cy="11.2" r="1" fill="#6E5436" />
-        <circle cx="8.2" cy="14.6" r="1" fill="none" stroke="#CDAE83" strokeWidth=".9" />
-        <path
-          d="M10.4 11.2h4.6M10.4 14.6h3.4"
-          stroke="#CDAE83"
-          strokeWidth="1"
-          strokeLinecap="round"
-        />
+        <path d="M7.2 6.2 16 4.8l1.9 12.6-8.8 1.4Z" fill="#E9E8E1" />
+        <path d="M5 5h9.5L18 8.5V20H5Z" fill="#FFFFFF" stroke="#12142B" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M14.5 5v3.5H18" fill="#F6F5F0" stroke="#12142B" strokeWidth="1.1" strokeLinejoin="round" />
+        <rect x="6.3" y="6.3" width="1.4" height="1.4" fill="#12142B" />
+        <circle cx="8.2" cy="11.2" r="1" fill="#12142B" />
+        <circle cx="8.2" cy="14.6" r="1" fill="none" stroke="#12142B" strokeWidth=".8" />
+        <path d="M10.4 11.2h4.6M10.4 14.6h3.4" stroke="#DCE4F3" strokeWidth="1.1" strokeLinecap="round" />
         <path
           d="M12.6 17.2l1.7 1.8 3.9-4.6"
           fill="none"
-          stroke="#FF6B4F"
+          stroke="#E0301E"
           strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -152,16 +137,16 @@ export function Art({ name }: { name: ArtName }) {
   if (name === 'hourglass') {
     return (
       <svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M7 4h10M7 20h10" stroke="#C99A5B" strokeWidth="2" strokeLinecap="round" />
+        <path d="M7 4h10M7 20h10" stroke="#12142B" strokeWidth="2" strokeLinecap="round" />
         <path
           d="M8 4.5c0 4 4 5.5 4 7.5s-4 3.5-4 7.5h8c0-4-4-5.5-4-7.5s4-3.5 4-7.5Z"
-          fill="#FFF7EC"
-          stroke="#C99A5B"
+          fill="#FFFFFF"
+          stroke="#12142B"
           strokeWidth="1.2"
           strokeLinejoin="round"
         />
-        <path d="M9.6 19.3c.4-2 2.4-2.9 2.4-4.1 0 1.2 2 2.1 2.4 4.1Z" fill="#F4C44E" />
-        <path d="M10 7.2h4c-.4 1-1.4 1.8-2 2.6-.6-.8-1.6-1.6-2-2.6Z" fill="#F4C44E" />
+        <path d="M9.6 19.3c.4-2 2.4-2.9 2.4-4.1 0 1.2 2 2.1 2.4 4.1Z" fill="#E4FF3C" stroke="#12142B" strokeWidth=".6" />
+        <path d="M10 7.2h4c-.4 1-1.4 1.8-2 2.6-.6-.8-1.6-1.6-2-2.6Z" fill="#E4FF3C" stroke="#12142B" strokeWidth=".6" />
       </svg>
     );
   }
@@ -169,14 +154,14 @@ export function Art({ name }: { name: ArtName }) {
     <svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M3.5 8.5a1.5 1.5 0 0 1 1.5-1.5h2.3l1.3-1.8a1 1 0 0 1 .8-.4h4.2a1 1 0 0 1 .8.4l1.3 1.8H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z"
-        fill="#FFC7B0"
-        stroke="#E07C58"
+        fill="#12142B"
+        stroke="#12142B"
         strokeWidth="1.2"
         strokeLinejoin="round"
       />
-      <circle cx="12" cy="12.8" r="3.6" fill="#FFF7EC" stroke="#E07C58" strokeWidth="1.2" />
-      <circle cx="12" cy="12.8" r="1.6" fill="#6BA6D8" />
-      <circle cx="17.6" cy="9.6" r=".8" fill="#FF6B4F" />
+      <circle cx="12" cy="12.8" r="3.6" fill="#F6F5F0" stroke="#F6F5F0" strokeWidth="1.2" />
+      <circle cx="12" cy="12.8" r="1.8" fill="#E4FF3C" stroke="#12142B" strokeWidth=".7" />
+      <circle cx="17.6" cy="9.6" r=".8" fill="#E0301E" />
     </svg>
   );
 }
