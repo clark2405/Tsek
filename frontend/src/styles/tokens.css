@@ -1,35 +1,57 @@
-/* Tsek uses OweMe's design system (clark2405/OweME: app/src/lib/theme.ts + components/).
-   Warm off-white base, ONE coral accent for the screen's single primary action, tonal chips
-   (sand / mint / warn / grave) for status. Overline + oversized title headers, bento stat tiles
-   (white + dark feature), slim list rows with a tinted avatar disc, floating FAB.
-   Motion: expo-out reveals staggered 70ms, press scale-settle, FAB breath, one ambient layer. */
+/* Tinta: Tsek's design language. Ink on bond paper, one highlighter, a red pen.
+   Bond paper ground and ballpoint-ink text. The highlighter (#E4FF3C) is the one accent:
+   the screen's main action and its key number, always with ink on top. The red pen marks
+   only: checks, crosses, circled scores. Blue rules for lines. Dark mode is the pisara.
+   Type: Bricolage Grotesque (display), Inter Tight (interface), JetBrains Mono (numbers,
+   codes), Caveat (the red pen). Motion: expo-out, pen strokes, highlighter sweeps.
+   Token names are kept from the earlier system so every screen follows these values. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#FFFBF5, #17120D);
-  --sunken: light-dark(#F6EFE4, #0F0B07);
-  --surface: light-dark(#FFFFFF, #211A12);
-  --warm: light-dark(#FFF7EC, #2A2117);
-  --ink: light-dark(#1A1714, #F5EEE3);
-  --soft: light-dark(#6B6157, #B4A99A);
-  --faint: light-dark(#A89E92, #7C7264);
-  --line: light-dark(#ECE3D6, rgb(255 255 255 / 0.09));
-  --accent: light-dark(#FF5A3C, #FF6B4F);
-  --accentP: light-dark(#E8472B, #FF5235);
-  --accentS: light-dark(#FFE7E0, rgb(255 107 79 / 0.16));
-  --onAccent: #FFFFFF;
-  --danger: light-dark(#C4402F, #F2705E);
-  --dangerS: light-dark(#FBE7E3, rgb(242 112 94 / 0.16));
-  --sand: light-dark(#F0E6D6, #2E2519);
-  --sandI: light-dark(#8A7A60, #C6AE86);
-  --mint: light-dark(#E4F1E6, #1C2A20);
-  --mintI: light-dark(#3F7A52, #8FD4A3);
-  --grave: light-dark(#ECE7E2, #262019);
-  --graveI: light-dark(#8A8178, #B0A595);
-  --feat: light-dark(#1A1714, #2C2218);
-  --onF: light-dark(#FFFFFF, #F5EEE3);
-  --onFD: light-dark(#A89E92, #B4A99A);
-  --card: 0 8px 18px light-dark(rgb(58 42 24 / 0.08), rgb(0 0 0 / 0.08));
-  --lift: 0 14px 26px light-dark(rgb(58 42 24 / 0.16), rgb(0 0 0 / 0.16));
+  --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Inter Tight Variable", system-ui, sans-serif;
+  --ui: "Inter Tight Variable", "Inter Tight", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
+
+  --bg: light-dark(#F6F5F0, #14231C);
+  --sunken: light-dark(#ECEAE2, #0E1A14);
+  --surface: light-dark(#FFFFFF, #1B2E25);
+  --warm: light-dark(#FBFAF5, #1E3329);
+  --ink: light-dark(#12142B, #EDEFE6);
+  --soft: light-dark(#4A4D66, #B4BFB7);
+  --faint: light-dark(#666983, #8C9A91);
+  --line: light-dark(#DCE4F3, rgb(237 239 230 / 0.13));
+  --rule: light-dark(#DCE4F3, rgb(237 239 230 / 0.1));
+  --margin: light-dark(#F2B8B0, rgb(255 106 85 / 0.35));
+
+  /* The highlighter. Fills only; text on it is ink. */
+  --accent: #E4FF3C;
+  --accentH: #D6F21E;
+  --accentS: light-dark(#F3FFB0, rgb(228 255 60 / 0.14));
+  /* Text that sits on --accentS, or stands for it. */
+  --accentP: light-dark(#12142B, #E4FF3C);
+  --onAccent: #12142B;
+
+  /* The red pen: marks, never buttons. */
+  --pen: light-dark(#E0301E, #FF6A55);
+  --danger: light-dark(#B8261A, #FF6A55);
+  --dangerS: light-dark(#FCE3DF, rgb(255 106 85 / 0.16));
+
+  --sand: light-dark(#ECEAE2, #24382E);
+  --sandI: light-dark(#4A4D66, #C9D2CB);
+  --mint: light-dark(#E9EEE4, #1F3A2A);
+  --mintI: light-dark(#2F5B33, #9FD4A6);
+  --grave: light-dark(#ECEAE2, #22352C);
+  --graveI: light-dark(#5E616B, #A9B5AC);
+
+  /* Ink cards: the dark feature tile and bands. */
+  --feat: light-dark(#12142B, #0E1A14);
+  --onF: light-dark(#F6F5F0, #EDEFE6);
+  --onFD: light-dark(#B9BBD0, #A9B5AC);
+
+  --card: 0 1px 0 light-dark(rgb(18 20 43 / 0.08), rgb(0 0 0 / 0.2)), 0 10px 24px light-dark(rgb(18 20 43 / 0.06), rgb(0 0 0 / 0.18));
+  --lift: 0 1px 0 light-dark(rgb(18 20 43 / 0.1), rgb(0 0 0 / 0.24)), 0 18px 36px light-dark(rgb(18 20 43 / 0.13), rgb(0 0 0 / 0.3));
+  /* A second sheet peeking out under a card: a stack of papers. */
+  --stack: 5px 5px 0 -1px var(--bg), 5px 5px 0 0 light-dark(rgb(18 20 43 / 0.2), rgb(237 239 230 / 0.22));
   --expo: cubic-bezier(0.16, 1, 0.3, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -54,7 +76,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 500 16px/23px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  font: 500 16px/23px var(--ui);
   overflow-x: clip;
 }
 
@@ -67,34 +89,38 @@ a {
 }
 
 .title {
-  font-size: 32px;
+  font-family: var(--display);
+  font-size: 34px;
   line-height: 36px;
   font-weight: 800;
-  letter-spacing: -1.1px;
+  letter-spacing: -0.04em;
   text-wrap: balance;
 }
 
 .heroTitle {
-  font-size: clamp(44px, 5.6vw, 84px);
-  line-height: 0.96;
-  font-weight: 900;
-  letter-spacing: -0.045em;
+  font-family: var(--display);
+  font-size: clamp(52px, 8vw, 120px);
+  line-height: 0.88;
+  font-weight: 800;
+  letter-spacing: -0.055em;
   text-wrap: balance;
 }
 
 .h2 {
-  font-size: clamp(28px, 3.4vw, 48px);
-  line-height: 1.04;
-  font-weight: 850;
-  letter-spacing: -0.035em;
+  font-family: var(--display);
+  font-size: clamp(34px, 4.6vw, 64px);
+  line-height: 0.96;
+  font-weight: 800;
+  letter-spacing: -0.045em;
   text-wrap: balance;
 }
 
 .h3 {
-  font-size: 18px;
-  line-height: 22px;
+  font-family: var(--display);
+  font-size: 20px;
+  line-height: 24px;
   font-weight: 700;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.02em;
 }
 
 .soft {
@@ -111,19 +137,21 @@ a {
 }
 
 .over {
+  font-family: var(--mono);
   font-size: 12px;
-  line-height: 14px;
+  line-height: 16px;
   font-weight: 700;
-  letter-spacing: 1.6px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--soft);
 }
 
 .numeral {
-  font-size: 40px;
-  line-height: 42px;
+  font-family: var(--display);
+  font-size: 44px;
+  line-height: 44px;
   font-weight: 800;
-  letter-spacing: -1.5px;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -133,8 +161,45 @@ button, input, select, textarea {
 }
 
 :focus-visible {
-  outline: 2.5px solid var(--accent);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--accent);
+}
+
+/* Words a teacher would highlight: a highlighter swiped behind them. */
+.hl {
+  position: relative;
+  white-space: nowrap;
+  isolation: isolate;
+  color: var(--onAccent);
+}
+
+.hl::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 16% -0.12em 4%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: sweep 0.8s 0.4s var(--expo) both;
+}
+
+@keyframes sweep {
+  from { transform: scaleX(0); }
+}
+
+/* The check in the wordmark and in copy ("tsek✓na"): red pen. */
+.tick {
+  color: var(--pen);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.hand {
+  font-family: var(--hand);
+  font-weight: 700;
 }
 
 /* Form validation after user interaction (:user-invalid + fallback) */

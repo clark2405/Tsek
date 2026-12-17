@@ -1,3 +1,8 @@
+import '@fontsource-variable/bricolage-grotesque/wght.css';
+import '@fontsource-variable/inter-tight/wght.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/caveat/700.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import React from 'react';

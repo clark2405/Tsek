@@ -85,14 +85,14 @@ export function ResultsTab({
     <>
       <Reveal index={3} className="bento">
         <StatTile
-          value={S.mean.toFixed(1)}
-          label={`mean score of ${fmt(S.mx)}`}
+          highlight
+          value={`${S.mps.toFixed(1)}%`}
+          label={`class MPS · ${S.lvl.toLowerCase()}`}
         />
         <StatTile
           dark
-          accentValue
-          value={`${S.mps.toFixed(1)}%`}
-          label={`class MPS · ${S.lvl.toLowerCase()}`}
+          value={S.mean.toFixed(1)}
+          label={`mean score of ${fmt(S.mx)}`}
         />
       </Reveal>
 

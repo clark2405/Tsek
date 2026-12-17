@@ -99,21 +99,19 @@ describe('Phase 1 & Phase 2 user flows', () => {
     const user = userEvent.setup();
     renderAt('/');
 
-    // Landing page renders visual hero, interactive 4-step desk, FAQ, and legal links
+    // Landing page: the headline, the checked sample sheet, the four steps, FAQ and legal links
     expect(
-      screen.getByRole('heading', { name: /Paper exams, checked in one snap\./i })
+      screen.getByRole('heading', { level: 1, name: /Snap the papers\. Tsek ?✓ does the checking\./i })
     ).toBeInTheDocument();
-    const printTab = screen.getByRole('tab', { name: /02.*Print/i });
-    await user.click(printTab);
-    expect(screen.getByLabelText(/Printable A4 questionnaire preview/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /^Answer sheet$/i }));
-    expect(screen.getByLabelText(/Printable A4 sheet preview/i)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /How a paper gets checked/i })).toBeInTheDocument();
+    expect(screen.getByText(/Type or paste the whole key at once/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', '/privacy');
 
-    // Interactive hero desk: switch to 03 Scan and flip a mark live
-    await user.click(screen.getByRole('tab', { name: /03.*Scan/i }));
-    expect(screen.getByText('25')).toBeInTheDocument();
+    // The sample sheet is live: flip a mark and the circled score follows
+    expect(screen.getByTestId('hero-score')).toHaveTextContent('38');
     await user.click(screen.getByRole('button', { name: /Sample item 3: wrong\. Tap to flip\./i }));
-    expect(screen.getByText('26')).toBeInTheDocument();
+    expect(screen.getByTestId('hero-score')).toHaveTextContent('39');
+    expect(screen.getByRole('button', { name: /Sample item 3: right\. Tap to flip\./i })).toBeInTheDocument();
 
     // Navigate to login via primary hero CTA
     const heroCtas = screen.getAllByRole('link', { name: /Start checking free/i });
@@ -232,9 +230,10 @@ describe('Phase 1 & Phase 2 user flows', () => {
 
   it('landing page says bubbles are read now and handwriting is coming soon', async () => {
     renderAt('/');
-    expect(await screen.findByText(/Reading handwriting\. Tsek reads shaded bubbles now/i)).toBeInTheDocument();
-    expect(screen.getByText(/Reads shaded bubbles on your phone, even offline/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Tsek reads shaded bubbles\. Reading handwriting is coming/i)).toBeInTheDocument();
+    expect(screen.getByText(/Bubbles are read on your phone/i)).toBeInTheDocument();
     expect(screen.queryByText(/Offline queue/i)).toBeNull();
+    expect(screen.queryByText(/wait in a queue/i)).toBeNull();
   });
 
   it('Phase 2: renders Privacy (RA 10173), Terms, and 404 pages', async () => {
@@ -368,18 +367,19 @@ describe('Phase 1 & Phase 2 user flows', () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
-  it('Brand: renders custom Tsek mark and wordmark lockup across landing and startup screen', () => {
+  it('Brand: renders the Tsek wordmark on the landing page and the mark on the startup screen', () => {
     const { container } = renderAt('/');
-    const brandLink = screen.getByRole('link', { name: 'Tsek' });
-    expect(brandLink.querySelector('svg.brandMarkSvg[viewBox="0 0 64 64"]')).not.toBeNull();
-    expect(brandLink.querySelector('svg.brandWordmark[viewBox="0 0 132 48"]')).not.toBeNull();
-    expect(container.querySelector('.footerGiant svg.footerWordmark[viewBox="0 0 156 48"]')).not.toBeNull();
+    const brandLink = screen.getByRole('link', { name: 'Tsek home' });
+    const wordmark = brandLink.querySelector('.brandWordmark');
+    expect(wordmark).toHaveTextContent('tsek✓');
+    expect(wordmark?.querySelector('.tick')).toHaveTextContent('✓');
+    expect(container.querySelector('.footerGiant')).toHaveTextContent('tsek✓na.');
 
     cleanup();
     const { container: startupContainer } = render(<StartupScreen />);
     expect(screen.getByRole('status', { name: 'Starting Tsek' })).toBeInTheDocument();
     expect(startupContainer.querySelector('svg.brandMarkSvg path.startupPath')).not.toBeNull();
-    expect(startupContainer.querySelector('svg.brandWordmark')).not.toBeNull();
+    expect(startupContainer.querySelector('.brandWordmark')).not.toBeNull();
     expect(screen.getByText(/Checking session/i)).toBeInTheDocument();
   });
 });

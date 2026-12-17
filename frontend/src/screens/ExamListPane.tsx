@@ -1,7 +1,6 @@
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Art, Icon } from '../components/Icon';
-import { ListRow } from '../components/ListRow';
 import { Reveal } from '../components/Reveal';
 import { StatTile } from '../components/StatTile';
 import { useToast } from '../components/Toast';
@@ -53,13 +52,14 @@ export function ExamListPane({
 
       <Reveal index={2} className="bento">
         <StatTile
-          value={exams.length}
-          label={`exam${exams.length === 1 ? '' : 's'} made`}
+          highlight
+          value={results.length}
+          label={`paper${results.length === 1 ? '' : 's'} checked`}
         />
         <StatTile
           dark
-          value={results.length}
-          label={`paper${results.length === 1 ? '' : 's'} checked`}
+          value={exams.length}
+          label={`exam${exams.length === 1 ? '' : 's'} made`}
         />
       </Reveal>
 
@@ -83,25 +83,38 @@ export function ExamListPane({
         <ul className="list">
           {sortedExams.map((ex, k) => {
             const S = summary(ex, results);
-            const metaParts =
-              [ex.subject, ex.section].filter(Boolean).join(' · ') || 'No subject yet';
+            const metaParts = [ex.subject, ex.section].filter(Boolean).join(' · ') || 'No subject yet';
+            const mps = S ? Math.round(S.mps) : 0;
             return (
               <Reveal as="li" key={ex.id} index={4 + k}>
-                <ListRow
-                  avatarName={ex.title || 'Untitled'}
-                  avatarIcon={<Icon name="sheet" size={20} />}
-                  label={ex.title || 'Untitled exam'}
-                  meta={`${metaParts} · ${ex.items.length} items`}
-                  selected={isSide && ex.id === activeExamId}
-                  right={
-                    S ? (
-                      <Chip tone={mpsTone(S.mps)}>MPS {Math.round(S.mps)}%</Chip>
+                <button
+                  type="button"
+                  className={`examCard press${S ? '' : ' empty'}${isSide && ex.id === activeExamId ? ' sel' : ''}`}
+                  aria-current={isSide && ex.id === activeExamId ? 'true' : undefined}
+                  onClick={() => onOpenExam(ex.id)}
+                >
+                  <span className="examCardTop">
+                    <span className="over">
+                      {metaParts} · {ex.items.length} items
+                    </span>
+                    {S ? (
+                      <Chip tone={mpsTone(S.mps)}>MPS {mps}%</Chip>
                     ) : (
                       <Chip tone="grave">No papers yet</Chip>
-                    )
-                  }
-                  onClick={() => onOpenExam(ex.id)}
-                />
+                    )}
+                  </span>
+                  <span className="examCardTitle">{ex.title || 'Untitled exam'}</span>
+                  {S && (
+                    <span className="examCardBar">
+                      <span className="barTrack" aria-hidden="true">
+                        <i style={{ width: `${Math.min(100, Math.max(0, mps))}%` }} />
+                      </span>
+                      <span className="mono">
+                        {S.n} paper{S.n === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                  )}
+                </button>
               </Reveal>
             );
           })}
