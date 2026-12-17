@@ -40,7 +40,10 @@ with static prerendering for `/`, `/login`, `/privacy`, `/terms`, and `/404`.
 Guest mode works offline in the browser (`localStorage`), and sign-in / onboarding
 integrate with Supabase Auth (with a local preview fallback when `.env` keys are unset).
 
-Bubble reading runs in the browser. Reading handwriting needs the backend, which
+Bubble reading runs in the browser. It uses the Rust checking core in
+[`core/`](core/), compiled to WebAssembly and run in a background worker, and
+falls back to the TypeScript reader in `frontend/src/core/` when the browser
+can't run it. The two give the same answers; a test compares them. Reading handwriting needs the backend, which
 arrives in Phase 3; until then, teachers type written answers. Without Supabase keys (as on the GitHub
 Pages demo) there are no real accounts, and everything is saved in that browser only.
 
@@ -72,6 +75,7 @@ OweMe's motion tokens. See [`.claude/skills/offbrand-design/SKILL.md`](.claude/s
 | Folder | What's in it |
 |---|---|
 | [`frontend/`](frontend/) | The web app the teacher uses |
+| [`core/`](core/) | The checking core in Rust: sheet layout, bubble reading, scoring, item analysis |
 | [`backend/`](backend/) | API server and database (planned) |
 | [`agents/`](agents/) | The prompts Tsek sends to Claude |
 | [`documents/`](documents/) | Plans and design notes. Start with [`PLAN.md`](documents/PLAN.md) |
@@ -83,7 +87,21 @@ From the repository root:
 ```sh
 npm run dev      # Start Vite dev server
 npm test         # Run Vitest unit, flow, and SSR hydration tests
-npm run build    # Typecheck, build client + SSR bundles, and prerender static routes
+npm run build    # Build the Rust core, typecheck, build client + SSR bundles, prerender
 ```
+
+The Rust core needs [Rust](https://rustup.rs) and its WebAssembly target:
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm --prefix frontend run build:wasm   # core/ → frontend/src/wasm/*.wasm
+cargo test --manifest-path core/Cargo.toml --all-features
+```
+
+Without it, `npm run dev` and `npm test` still work: the app uses the
+TypeScript reader, and the tests that compare the two cores are skipped
+(in CI they must run). To try a reader on a phone, open the app once with
+`?engine=ts`, `?engine=rust` or `?engine=compare`; compare reads each photo
+with both and logs the timings and any difference to the console.
 
 See [`documents/PLAN.md`](documents/PLAN.md) for the roadmap.

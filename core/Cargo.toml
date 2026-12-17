@@ -1,0 +1,29 @@
+[package]
+name = "tsek-core"
+version = "0.1.0"
+edition = "2021"
+description = "Tsek's checking core: sheet layout, bubble reading, scoring and item analysis."
+license-file = "../LICENSE"
+publish = false
+
+[lib]
+name = "tsek_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Also expose scoring and item analysis through the WebAssembly bridge. The
+# web app only reads sheets there, so its build leaves this off to stay small;
+# the comparison tests turn it on. Native users get every module either way.
+analysis = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

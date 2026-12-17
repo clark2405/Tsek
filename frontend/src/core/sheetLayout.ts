@@ -352,3 +352,32 @@ export function layoutSheet(ex: Pick<Exam, 'id' | 'items'>): SheetLayout {
   });
   return { examBits, layoutBits, pages, overflow };
 }
+
+// ---- Boxes to cut out ------------------------------------------------------
+
+function union(rects: MmRect[], pad: number): MmRect {
+  const x0 = Math.min(...rects.map((r) => r.x)) - pad;
+  const y0 = Math.min(...rects.map((r) => r.y)) - pad;
+  const x1 = Math.max(...rects.map((r) => r.x + r.w)) + pad;
+  const y1 = Math.max(...rects.map((r) => r.y + r.h)) + pad;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/**
+ * The parts of a page photo the teacher sees: the student's name, and one box
+ * per written answer (all of an enumeration's lines together), with a little
+ * room above the line, where the writing sits.
+ */
+export function cropBoxes(page: LayoutPage): { name: MmRect; items: Array<[number, MmRect]> } {
+  const byItem = new Map<number, MmRect[]>();
+  for (const f of page.fields) {
+    if (f.kind !== 'item' || f.item == null) continue;
+    byItem.set(f.item, [...(byItem.get(f.item) || []), f.rect]);
+  }
+  const items: Array<[number, MmRect]> = [];
+  for (const [item, rects] of byItem) {
+    const r = union(rects, 1);
+    items.push([item, { ...r, y: r.y - 1.5, h: r.h + 1.5 }]);
+  }
+  return { name: HEADER.name, items };
+}

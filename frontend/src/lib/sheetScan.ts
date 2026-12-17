@@ -1,9 +1,13 @@
-// Browser side of reading a Tsek sheet: photo → pixels → readSheet → crops.
+// Browser side of reading a Tsek sheet: photo → pixels → reader → crops.
 // Everything here runs on the device. Nothing is uploaded.
+//
+// The reader is the Rust core in a worker when it can run, else the
+// TypeScript core (see lib/omrEngine.ts). Both give the same answers.
 
 import { readSheet, warpRect, type OmrAnswer, type OmrFailure, type RgbaImage } from '../core/omr';
-import { HEADER, type MmRect } from '../core/sheetLayout';
+import { cropBoxes } from '../core/sheetLayout';
 import type { Exam } from '../core/types';
+import { dropRustReader, engineMode, rustReader, type WorkerScan } from './omrEngine';
 
 /** Long side of the photo we read, in pixels. Enough for 6+ px per mm on the sheet. */
 const READ_SIZE = 1600;
@@ -55,32 +59,18 @@ function toDataUrl(img: RgbaImage): string {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-function union(rects: MmRect[], pad: number): MmRect {
-  const x0 = Math.min(...rects.map((r) => r.x)) - pad;
-  const y0 = Math.min(...rects.map((r) => r.y)) - pad;
-  const x1 = Math.max(...rects.map((r) => r.x + r.w)) + pad;
-  const y1 = Math.max(...rects.map((r) => r.y + r.h)) + pad;
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+function copyOf(img: RgbaImage): RgbaImage {
+  return { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
 }
 
-export async function scanSheetPhoto(file: Blob, exam: Exam): Promise<SheetScan> {
-  const img = await loadPixels(file);
+/** The TypeScript reader, on this thread. */
+function readHere(img: RgbaImage, exam: Exam): SheetScan {
   const res = readSheet(img, exam);
   if (!res.ok) return res;
-
+  const boxes = cropBoxes(res.layoutPage);
   const crops: { name?: string; items: Record<number, string> } = { items: {} };
-  crops.name = toDataUrl(warpRect(img, res.H, HEADER.name, 5));
-  const byItem = new Map<number, MmRect[]>();
-  for (const f of res.layoutPage.fields) {
-    if (f.kind !== 'item' || f.item == null) continue;
-    byItem.set(f.item, [...(byItem.get(f.item) || []), f.rect]);
-  }
-  for (const [item, rects] of byItem) {
-    // A little room above the line, where the writing sits.
-    const r = union(rects, 1);
-    crops.items[item] = toDataUrl(warpRect(img, res.H, { ...r, y: r.y - 1.5, h: r.h + 1.5 }, 5));
-  }
-
+  crops.name = toDataUrl(warpRect(img, res.H, boxes.name, 5));
+  for (const [item, rect] of boxes.items) crops.items[item] = toDataUrl(warpRect(img, res.H, rect, 5));
   return {
     ok: true,
     page: res.page,
@@ -89,4 +79,60 @@ export async function scanSheetPhoto(file: Blob, exam: Exam): Promise<SheetScan>
     answers: res.answers,
     crops,
   };
+}
+
+function fromWorker(r: WorkerScan): SheetScan {
+  if (!r.res.ok) return r.res;
+  const crops: { name?: string; items: Record<number, string> } = { items: {} };
+  if (r.crops) {
+    crops.name = toDataUrl(r.crops.name);
+    for (const [item, img] of r.crops.items) crops.items[item] = toDataUrl(img);
+  }
+  return {
+    ok: true,
+    page: r.res.page,
+    pageCount: r.res.pageCount,
+    items: r.res.layoutPage.items,
+    answers: r.res.answers,
+    crops,
+  };
+}
+
+/** What a reading decided, without the pictures: for comparing the two readers. */
+function decisions(s: SheetScan) {
+  return s.ok ? { page: s.page, answers: s.answers.map((a) => [a.item, a.ans, a.flag]) } : { reason: s.reason };
+}
+
+export async function scanSheetPhoto(file: Blob, exam: Exam): Promise<SheetScan> {
+  const img = await loadPixels(file);
+  const mode = engineMode();
+  if (mode === 'ts') return readHere(img, exam);
+
+  const reader = await rustReader();
+  if (!reader) return readHere(img, exam);
+
+  // The pixels move to the worker, so keep a copy when we must read them again.
+  const spare = mode === 'compare' ? copyOf(img) : null;
+  let scan: SheetScan;
+  try {
+    const t0 = performance.now();
+    const r = await reader.scan(img, exam);
+    scan = fromWorker(r);
+    if (spare) {
+      const t1 = performance.now();
+      const ts = readHere(copyOf(spare), exam);
+      const tsMs = performance.now() - t1;
+      const same = JSON.stringify(decisions(ts)) === JSON.stringify(decisions(scan));
+      console.info(
+        `Tsek reader: Rust ${r.readMs.toFixed(0)} ms (${(t1 - t0).toFixed(0)} ms with crops), ` +
+          `TypeScript ${tsMs.toFixed(0)} ms with crops. ${same ? 'Same answers.' : 'DIFFERENT answers:'}`
+      );
+      if (!same) console.warn({ rust: decisions(scan), typescript: decisions(ts) });
+    }
+  } catch (err) {
+    console.warn('Tsek: the Rust reader failed on this photo; using the TypeScript reader.', err);
+    dropRustReader();
+    return readHere(spare ?? (await loadPixels(file)), exam);
+  }
+  return scan;
 }
