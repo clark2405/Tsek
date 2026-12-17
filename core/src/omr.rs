@@ -131,7 +131,7 @@ impl Gray {
     pub fn from_rgba(width: usize, height: usize, data: &[u8]) -> Gray {
         let n = width * height;
         let mut g = vec![0f32; n];
-        for (i, px) in data.chunks_exact(4).take(n).enumerate() {
+        for (i, px) in data.as_chunks::<4>().0.iter().take(n).enumerate() {
             g[i] = (0.299 * px[0] as f64 + 0.587 * px[1] as f64 + 0.114 * px[2] as f64) as f32;
         }
         Gray {
