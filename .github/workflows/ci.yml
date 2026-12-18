@@ -1,5 +1,5 @@
-# Tests the Rust checking core and the frontend, and checks that the two cores
-# give the same answers (frontend/src/core/__tests__/wasm-parity.test.ts).
+# Tests the Rust checking core, the frontend and the database schema, and checks
+# that the two cores give the same answers (frontend/src/core/__tests__/wasm-parity.test.ts).
 name: Tests
 
 on:
@@ -41,3 +41,22 @@ jobs:
           npm run build:wasm
           npx tsc -b
           npm test
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schema, row-level security and photo cap
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: backend/supabase/tests/run.sh

@@ -356,8 +356,9 @@ Each phase ends with something that works and can be shown.
 to an empty exams list.
 
 ### Phase 3: Backend
-- [ ] Set up the Supabase project: tables, row-level security policies and
-      migrations, kept in `backend/supabase/`
+- [x] Tables, row-level security policies and migrations, kept in
+      `backend/supabase/`, with checks that run in CI
+- [ ] Create the Supabase project and apply the migration (needs your account)
 - [ ] Switch the frontend from localStorage to Supabase, keeping an offline
       queue for saves made without signal
 - [ ] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
