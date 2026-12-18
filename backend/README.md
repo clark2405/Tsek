@@ -5,7 +5,7 @@ Tsek's database setup and its API server. See
 
 ## Database: `supabase/`
 
-Supabase (Postgres and Auth). The browser reads and writes exams and results
+Supabase (Postgres and Auth). The browser reads and writes exams, results and class lists
 straight to these tables with the anon key and the teacher's session;
 row-level security keeps every teacher to their own rows. Only photo reading
 goes through the API server.
@@ -15,6 +15,7 @@ goes through the API server.
 | `teachers` | The profile from onboarding. A row appears by itself when an account is made. |
 | `exams` | One row per exam, with the answer key as `items` (the same JSON the app uses). |
 | `results` | One row per checked paper, with the per-item `rows`. |
+| `class_lists` | One row per section: the learners' names, for matching names on papers. |
 | `usage` | Photos read by Claude per teacher per month (Manila time). Read-only to teachers. |
 
 How syncing works with it:

@@ -1,12 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ExamRecord, PullPage, ResultRecord, SyncRemote } from './sync';
+import type { ClassListRecord, ExamRecord, PullPage, ResultRecord, SyncRemote } from './sync';
 import type { TeacherProfile } from '../core/types';
 
 const PAGE = 500;
 
 /** The sync engine's server: Supabase tables, behind row-level security. */
 export function supabaseRemote(client: SupabaseClient, teacherId: string): SyncRemote {
-  async function pushRows(table: 'exams' | 'results', rows: (ExamRecord | ResultRecord)[]) {
+  type Table = 'exams' | 'results' | 'class_lists';
+  async function pushRows(table: Table, rows: (ExamRecord | ResultRecord | ClassListRecord)[]) {
     for (let i = 0; i < rows.length; i += PAGE) {
       const batch = rows.slice(i, i + PAGE).map((r) => ({ ...r, teacher_id: teacherId }));
       const { error } = await client.from(table).upsert(batch, { onConflict: 'teacher_id,id' });
@@ -14,7 +15,7 @@ export function supabaseRemote(client: SupabaseClient, teacherId: string): SyncR
     }
   }
 
-  async function pullTable<T>(table: 'exams' | 'results', since: string | null): Promise<T[]> {
+  async function pullTable<T>(table: Table, since: string | null): Promise<T[]> {
     const out: T[] = [];
     for (let from = 0; ; from += PAGE) {
       let q = client.from(table).select('*').order('updated_at', { ascending: true }).order('id');
@@ -29,10 +30,12 @@ export function supabaseRemote(client: SupabaseClient, teacherId: string): SyncR
   return {
     pushExams: (rows) => pushRows('exams', rows),
     pushResults: (rows) => pushRows('results', rows),
+    pushClassLists: (rows) => pushRows('class_lists', rows),
     async pull(since): Promise<PullPage> {
       const exams = await pullTable<ExamRecord>('exams', since);
       const results = await pullTable<ResultRecord>('results', since);
-      return { exams, results };
+      const classLists = await pullTable<ClassListRecord>('class_lists', since);
+      return { exams, results, classLists };
     },
   };
 }

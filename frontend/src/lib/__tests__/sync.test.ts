@@ -1,14 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { Exam, ExamResult } from '../../core/types';
+import type { ClassList, Exam, ExamResult } from '../../core/types';
 import {
   diffChanges,
   enqueue,
   mergePulled,
   pullSince,
   SyncEngine,
+  type ClassListRecord,
   type ExamRecord,
   type ResultRecord,
+  type SyncData,
   type SyncRemote,
 } from '../sync';
 
@@ -37,6 +39,7 @@ const result = (id: string, examId: string, name = id): ExamResult => ({
 class FakeServer {
   exams = new Map<string, ExamRecord>();
   results = new Map<string, ResultRecord>();
+  classLists = new Map<string, ClassListRecord>();
   clock = 0;
   offline = false;
   failResults = false;
@@ -68,12 +71,21 @@ class FakeServer {
         for (const r of rows) if (!this.exams.has(r.exam_id)) throw new Error('foreign key');
         this.write(this.results, rows);
       },
+      pushClassLists: async (rows) => {
+        this.calls.push('classLists');
+        if (this.offline) throw new Error('offline');
+        this.write(this.classLists, rows);
+      },
       pull: async (since) => {
         this.calls.push('pull');
         if (this.offline) throw new Error('offline');
         const after = <T extends { updated_at?: string }>(rows: T[]) =>
           rows.filter((r) => !since || (r.updated_at ?? '') >= since);
-        return { exams: after([...this.exams.values()]), results: after([...this.results.values()]) };
+        return {
+          exams: after([...this.exams.values()]),
+          results: after([...this.results.values()]),
+          classLists: after([...this.classLists.values()]),
+        };
       },
     };
   }
@@ -82,12 +94,12 @@ class FakeServer {
 /** One phone: its lists, its storage and its engine. */
 function phone(
   server: FakeServer,
-  start: { exams: Exam[]; results: ExamResult[] } = { exams: [], results: [] },
+  start: SyncData = { exams: [], results: [], classLists: [] },
   clockStart = 1_000
 ) {
   const storage = new Map<string, string>();
   let now = clockStart;
-  const state = { ...start };
+  const state: SyncData = { classLists: [], ...start };
   const make = () =>
     new SyncEngine(
       server.remote(),
@@ -106,10 +118,10 @@ function phone(
     reopen() {
       engine = make();
     },
-    edit(next: { exams?: Exam[]; results?: ExamResult[] }) {
-      const prev = { exams: state.exams, results: state.results };
+    edit(next: Partial<SyncData>) {
+      const prev = { ...state };
       Object.assign(state, next);
-      engine.record(prev, { exams: state.exams, results: state.results });
+      engine.record(prev, { ...state });
     },
   };
 }
@@ -255,6 +267,24 @@ describe('SyncEngine', () => {
     // Only a blank marker is left on the server.
     expect(server.results.get('r1')).toMatchObject({ name: '', rows: [] });
     expect(server.exams.get('a')).toMatchObject({ title: '', items: [] });
+  });
+
+  it('brings class lists to the other phone, and their deletes, without the names', async () => {
+    const server = new FakeServer();
+    const school = phone(server);
+    const home = phone(server);
+    const list: ClassList = { id: 'c1', section: '6 - Sampaguita', names: ['Santos, Ana'], at: 1 };
+
+    school.edit({ classLists: [list] });
+    await school.engine.sync();
+    await home.engine.sync();
+    expect(home.state.classLists).toEqual([list]);
+
+    home.edit({ classLists: [] });
+    await home.engine.sync();
+    await school.engine.sync();
+    expect(school.state.classLists).toEqual([]);
+    expect(server.classLists.get('c1')).toMatchObject({ section: '', names: [] });
   });
 
   it('keeps the later of two edits made on different phones, whichever sends last', async () => {

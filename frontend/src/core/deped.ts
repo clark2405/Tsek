@@ -223,7 +223,13 @@ export interface ClassRecord {
  * two decimals, as the class record template shows them. A missing paper
  * counts as zero and is counted in `missing`.
  */
-export function classRecord(exams: Exam[], results: ExamResult[], weights: Weights): ClassRecord {
+export function classRecord(
+  exams: Exam[],
+  results: ExamResult[],
+  weights: Weights,
+  /** Learners to list even with no paper yet, e.g. from the class list. */
+  everyone: string[] = []
+): ClassRecord {
   const order: GradeComponent[] = ['ww', 'pt', 'qa'];
   const components: RecordComponent[] = order.map((component) => {
     const columns = exams
@@ -243,6 +249,11 @@ export function classRecord(exams: Exam[], results: ExamResult[], weights: Weigh
     // Two papers for one student on one exam: keep the later one.
     p.scores.set(r.examId, Number(r.total) || 0);
     people.set(key, p);
+  }
+
+  for (const name of everyone) {
+    const key = nameKey(name);
+    if (key && !people.has(key)) people.set(key, { name: name.trim(), scores: new Map<string, number>() });
   }
 
   const missingComponents = components.filter((c) => c.weight > 0 && c.columns.length === 0).map((c) => c.component);

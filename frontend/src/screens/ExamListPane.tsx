@@ -70,6 +70,10 @@ export function ExamListPane({
             <Icon name="sheet" size={16} />
             Class record
           </Link>
+          <Link to="/app/classes" className="btn pill press">
+            <Icon name="user" size={16} />
+            Class lists
+          </Link>
         </Reveal>
       )}
 

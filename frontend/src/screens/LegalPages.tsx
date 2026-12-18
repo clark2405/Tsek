@@ -79,14 +79,14 @@ export function PrivacyPage() {
               are saved, each marked as Claude’s suggestion so you can check it.
             </li>
             <li>
-              <strong>Signed in:</strong> Your exams and results are kept on your phone, so Tsek
+              <strong>Signed in:</strong> Your exams, results and class lists are kept on your phone, so Tsek
               works without signal, and are synced to Tsek’s database (hosted by Supabase, our
               sub-processor) whenever you are online, so they are on every device you sign in
-              to. When you delete an exam or a paper, its contents are removed from the database
+              to. When you delete an exam, a paper or a class list, its contents are removed from the database
               at once; a blank marker stays for up to 30 days so your other devices delete it too.
             </li>
             <li>
-              <strong>Guest mode:</strong> If you use Tsek without signing in, your exams and scores
+              <strong>Guest mode:</strong> If you use Tsek without signing in, your exams, scores and class lists
               stay solely in your own browser’s <code>localStorage</code> until you clear them or
               move them into an account.
             </li>

@@ -52,6 +52,14 @@ select tests.check((select teacher_id from public.exams where id = 'e1') = '1111
 insert into public.results (id, exam_id, name, rows, total, max, client_at)
 values ('r1', 'e1', 'Juan', '[{"ans":"A","earned":1}]', 1, 1, tests.now_ms() - 5000);
 
+insert into public.class_lists (id, section, names, client_at)
+values ('c1', '6 - Sampaguita', '["Dela Cruz, Juan", "Santos, Ana"]', tests.now_ms() - 5000);
+insert into public.class_lists (id, section, names, client_at)
+values ('c1', '6 - Sampaguita', '["Old list"]', tests.now_ms() - 9000)
+on conflict (teacher_id, id) do update set names = excluded.names, client_at = excluded.client_at;
+select tests.check((select jsonb_array_length(names) from public.class_lists where id = 'c1') = 2,
+  'an older class list does not overwrite a newer one');
+
 update public.teachers set school = 'Rizal NHS' where id = '11111111-1111-1111-1111-111111111111';
 select tests.check((select school from public.teachers) = 'Rizal NHS', 'a teacher can edit their own profile');
 
@@ -87,6 +95,7 @@ select tests.as_teacher('22222222-2222-2222-2222-222222222222');
 select tests.check((select count(*) from public.exams) = 0, 'another teacher sees none of the exams');
 select tests.check((select count(*) from public.results) = 0, 'another teacher sees none of the results');
 select tests.check((select count(*) from public.teachers) = 1, 'another teacher sees only their own profile');
+select tests.check((select count(*) from public.class_lists) = 0, 'another teacher sees none of the class lists');
 
 update public.exams set title = 'Hacked' where id = 'e1';
 delete from public.results where id = 'r1';
@@ -145,6 +154,13 @@ exception when insufficient_privilege then
 end $$;
 do $$
 begin
+  perform count(*) from public.class_lists;
+  raise exception 'FAILED: the anon key can read class lists';
+exception when insufficient_privilege then
+  raise notice 'ok - the anon key cannot read class lists';
+end $$;
+do $$
+begin
   perform count(*) from public.usage;
   raise exception 'FAILED: the anon key can read usage';
 exception when insufficient_privilege then
@@ -188,5 +204,8 @@ select tests.check((select count(*) from public.exams where teacher_id = '222222
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
 select tests.check((select count(*) from public.exams where teacher_id = '22222222-2222-2222-2222-222222222222') = 0,
   'deleting an account deletes its exams');
+delete from auth.users where id = '11111111-1111-1111-1111-111111111111';
+select tests.check((select count(*) from public.class_lists) = 0,
+  'deleting an account deletes its class lists');
 
 \echo 'All schema checks passed.'

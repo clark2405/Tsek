@@ -15,6 +15,7 @@ import {
   resultsTSV,
   summary,
 } from '../../core/stats';
+import { listFor, noPaperYet } from '../../core/roster';
 import { slipsHTML } from '../../core/slips';
 import type { Exam, ExamResult } from '../../core/types';
 import { useAuth } from '../../lib/auth';
@@ -35,7 +36,7 @@ export function ResultsTab({
   onEditResult: (res: ExamResult) => void;
   onGoToCheck: () => void;
 }) {
-  const { results, downloadService, sampleService } = useStore();
+  const { results, downloadService, sampleService, classLists } = useStore();
   // Camera only where photos can actually be read (inside a Claude artifact for now).
   const checkIcon = sampleService ? 'camera' : 'keyboard';
   const { showToast } = useToast();
@@ -158,6 +159,24 @@ export function ResultsTab({
           );
         })}
       </ul>
+
+      {(() => {
+        const roster = listFor(classLists, exam.section);
+        if (!roster) return null;
+        const missing = noPaperYet(
+          roster.names,
+          rs.map((r) => r.name)
+        );
+        return (
+          <div className="note" role="region" aria-label="Learners with no paper yet">
+            <p>
+              {missing.length
+                ? `No paper yet from ${missing.length} of ${roster.names.length} on the ${roster.section} list: ${missing.join('; ')}.`
+                : `Every learner on the ${roster.section} list has a paper.`}
+            </p>
+          </div>
+        );
+      })()}
 
       <p className="over label">Take it with you</p>
       <div className="adds">

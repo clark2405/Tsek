@@ -1,4 +1,4 @@
--- Tsek: teachers, exams, results and photo-reading usage.
+-- Tsek: teachers, exams, results, class lists and photo-reading usage.
 --
 -- Every row belongs to one teacher (auth.uid()). Row-level security lets a
 -- teacher read and write only their own rows. The browser talks to these
@@ -58,6 +58,25 @@ create table public.exams (
 );
 
 create index exams_teacher_updated on public.exams (teacher_id, updated_at);
+
+-- ---------------------------------------------------------------------------
+-- Class lists (Phase 4): the learners in one section, for matching names
+-- on papers and listing who has no paper yet.
+-- ---------------------------------------------------------------------------
+
+create table public.class_lists (
+  teacher_id uuid not null default auth.uid() references public.teachers (id) on delete cascade,
+  id text not null check (char_length(id) between 1 and 64),
+  section text not null default '' check (char_length(section) <= 200),
+  names jsonb not null default '[]' check (jsonb_typeof(names) = 'array' and pg_column_size(names) <= 65536),
+  at bigint not null default 0,
+  client_at bigint not null check (client_at > 0),
+  deleted_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (teacher_id, id)
+);
+
+create index class_lists_teacher_updated on public.class_lists (teacher_id, updated_at);
 
 -- ---------------------------------------------------------------------------
 -- Results (one checked paper)
@@ -151,6 +170,11 @@ create trigger exams_stamp before insert on public.exams
 create trigger exams_newest_wins before update on public.exams
   for each row execute function public.tsek_newest_wins();
 
+create trigger class_lists_stamp before insert on public.class_lists
+  for each row execute function public.tsek_stamp();
+create trigger class_lists_newest_wins before update on public.class_lists
+  for each row execute function public.tsek_newest_wins();
+
 create trigger results_stamp before insert on public.results
   for each row execute function public.tsek_stamp();
 create trigger results_newest_wins before update on public.results
@@ -177,6 +201,7 @@ create trigger on_auth_user_created after insert on auth.users
 alter table public.teachers enable row level security;
 alter table public.exams enable row level security;
 alter table public.results enable row level security;
+alter table public.class_lists enable row level security;
 alter table public.usage enable row level security;
 
 create policy "teachers: own row" on public.teachers
@@ -204,15 +229,24 @@ create policy "results: update own rows" on public.results
 create policy "results: delete own rows" on public.results
   for delete to authenticated using (teacher_id = (select auth.uid()));
 
+create policy "class_lists: own rows" on public.class_lists
+  for select to authenticated using (teacher_id = (select auth.uid()));
+create policy "class_lists: insert own rows" on public.class_lists
+  for insert to authenticated with check (teacher_id = (select auth.uid()));
+create policy "class_lists: update own rows" on public.class_lists
+  for update to authenticated using (teacher_id = (select auth.uid())) with check (teacher_id = (select auth.uid()));
+create policy "class_lists: delete own rows" on public.class_lists
+  for delete to authenticated using (teacher_id = (select auth.uid()));
+
 -- Teachers may see their own count; only the API server changes it.
 create policy "usage: own rows" on public.usage
   for select to authenticated using (teacher_id = (select auth.uid()));
 
 revoke all on public.usage from anon, authenticated;
 grant select on public.usage to authenticated;
-revoke all on public.teachers, public.exams, public.results from anon;
+revoke all on public.teachers, public.exams, public.results, public.class_lists from anon;
 grant select, insert, update on public.teachers to authenticated;
-grant select, insert, update, delete on public.exams, public.results to authenticated;
+grant select, insert, update, delete on public.exams, public.results, public.class_lists to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Photo cap (called by the API server with the service role)
@@ -266,6 +300,7 @@ create function public.tsek_purge_tombstones() returns void
 language sql security definer set search_path = '' as $$
   delete from public.results where deleted_at < now() - interval '30 days';
   delete from public.exams where deleted_at < now() - interval '30 days';
+  delete from public.class_lists where deleted_at < now() - interval '30 days';
 $$;
 
 revoke all on function public.tsek_purge_tombstones() from public, anon, authenticated;

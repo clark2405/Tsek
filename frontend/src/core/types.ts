@@ -36,6 +36,14 @@ export interface Exam {
   items: ExamItem[];
 }
 
+/** The learners in one section, as the teacher pasted them. */
+export interface ClassList {
+  id: string;
+  section: string;
+  names: string[];
+  at: number;
+}
+
 export interface ResultRow {
   ans: string;
   earned: number;

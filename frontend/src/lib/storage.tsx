@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { SyncState } from '../components/Chip';
 import { newId, removeItemAt, rescore } from '../core/scoring';
 import { createSampleExam } from '../core/sample';
-import type { Exam, ExamResult } from '../core/types';
+import type { ClassList, Exam, ExamResult } from '../core/types';
 import { useAuth } from './auth';
 import { supabase } from './supabase';
 import { SyncEngine, type SyncSnapshot } from './sync';
@@ -23,6 +23,26 @@ const browserStore = {
 };
 
 export const GUEST_LS_KEY = 'tsek.v1';
+export const GUEST_CLASSES_KEY = 'tsek.classes.v1';
+
+function readClassLists(key: string): ClassList[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || '[]') as unknown;
+    return Array.isArray(parsed) ? (parsed as ClassList[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeClassLists(key: string, lists: ClassList[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(lists));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 export const GUEST_BACKUP_KEY = 'tsek.v1.backup';
 
 interface StoredBundle {
@@ -94,6 +114,10 @@ interface StoreContextValue {
   canReadWritten: boolean;
   writtenJobs: WrittenJob[];
   queueWritten: (job: Pick<WrittenJob, 'id' | 'resultId' | 'examId' | 'indexes' | 'body'>) => void;
+  classLists: ClassList[];
+  /** Saves the list for a section, replacing any list for the same section. */
+  saveClassList: (section: string, names: string[]) => void;
+  deleteClassList: (id: string) => void;
 }
 
 const StoreContext = createContext<StoreContextValue>({
@@ -126,6 +150,9 @@ const StoreContext = createContext<StoreContextValue>({
   canReadWritten: false,
   writtenJobs: [],
   queueWritten: () => {},
+  classLists: [],
+  saveClassList: () => {},
+  deleteClassList: () => {},
 });
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -143,6 +170,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [sampleService, setSampleService] = useState<ClaudeSampleService | null>(null);
   const [downloadService, setDownloadService] = useState<ClaudeDownloadService | null>(null);
 
+  const [classLists, setClassLists] = useState<ClassList[]>([]);
+  const classListsRef = React.useRef<ClassList[]>([]);
   const examsRef = React.useRef<Exam[]>([]);
   const resultsRef = React.useRef<ExamResult[]>([]);
   const engineRef = React.useRef<SyncEngine | null>(null);
@@ -158,6 +187,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     return GUEST_LS_KEY;
   }, [status, user]);
+  const classesKey =
+    status === 'authenticated' && user ? `tsek.account.${user.id}.classes.v1` : GUEST_CLASSES_KEY;
 
   // Detect optional Claude artifact host capabilities (legacy compat)
   useEffect(() => {
@@ -193,6 +224,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resultsRef.current = data.results;
     setExams(data.exams);
     setResults(data.results);
+    const lists = readClassLists(classesKey);
+    classListsRef.current = lists;
+    setClassLists(lists);
 
     if (status === 'authenticated' && user) {
       const guest = readBundle(GUEST_LS_KEY);
@@ -208,20 +242,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, user, storageKey]);
 
   // Signed in with a real account: keep this phone's copy in step with the server.
   useEffect(() => {
     if (status !== 'authenticated' || !user || !supabase || typeof window === 'undefined') return;
     const key = storageKey;
+    const listsKey = `tsek.account.${user.id}.classes.v1`;
     const engine = new SyncEngine(supabaseRemote(supabase, user.id), browserStore, `tsek.account.${user.id}`, {
-      read: () => ({ exams: examsRef.current, results: resultsRef.current }),
+      read: () => ({
+        exams: examsRef.current,
+        results: resultsRef.current,
+        classLists: classListsRef.current,
+      }),
       replace: (next) => {
         examsRef.current = next.exams;
         resultsRef.current = next.results;
         setExams(next.exams);
         setResults(next.results);
         writeBundle(key, next.exams, next.results);
+        if (next.classLists !== classListsRef.current) {
+          classListsRef.current = next.classLists;
+          setClassLists(next.classLists);
+          writeClassLists(listsKey, next.classLists);
+        }
       },
     });
     engineRef.current = engine;
@@ -305,6 +350,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [status, storageKey]
+  );
+
+  const persistLists = useCallback(
+    (next: ClassList[]) => {
+      const prevLists = classListsRef.current;
+      classListsRef.current = next;
+      setClassLists(next);
+      if (status === 'loading') return;
+      writeClassLists(classesKey, next);
+      const engine = engineRef.current;
+      if (engine) {
+        const base = { exams: examsRef.current, results: resultsRef.current };
+        engine.record({ ...base, classLists: prevLists }, { ...base, classLists: next });
+        window.clearTimeout(pushTimer.current);
+        pushTimer.current = window.setTimeout(() => {
+          if (window.navigator.onLine !== false) void engine.sync();
+        }, PUSH_DELAY_MS);
+      }
+    },
+    [status, classesKey]
+  );
+
+  const saveClassList = useCallback(
+    (section: string, names: string[]) => {
+      const key = section.trim().toLowerCase();
+      const prev = classListsRef.current.find((c) => c.section.trim().toLowerCase() === key);
+      const list: ClassList = { id: prev?.id || newId('c'), section: section.trim(), names, at: Date.now() };
+      persistLists(
+        prev ? classListsRef.current.map((c) => (c.id === prev.id ? list : c)) : [...classListsRef.current, list]
+      );
+    },
+    [persistLists]
+  );
+
+  const deleteClassList = useCallback(
+    (id: string) => persistLists(classListsRef.current.filter((c) => c.id !== id)),
+    [persistLists]
   );
 
   const getExam = useCallback(
@@ -428,17 +510,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setResults(nextResults);
     persist(nextExams, nextResults);
 
+    const guestLists = readClassLists(GUEST_CLASSES_KEY);
+    const haveSections = new Set(classListsRef.current.map((c) => c.section.trim().toLowerCase()));
+    const newLists = guestLists.filter((c) => !haveSections.has(c.section.trim().toLowerCase()));
+    if (newLists.length) persistLists([...classListsRef.current, ...newLists]);
+
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem(GUEST_BACKUP_KEY, JSON.stringify(importableGuestData));
+        window.localStorage.setItem(
+          GUEST_BACKUP_KEY,
+          JSON.stringify({ ...importableGuestData, classLists: guestLists })
+        );
         window.localStorage.removeItem(GUEST_LS_KEY);
+        window.localStorage.removeItem(GUEST_CLASSES_KEY);
       } catch {
         // Ignore storage errors
       }
     }
     setImportableGuestData(null);
     return { importedExams: newExams.length, importedResults: newResults.length };
-  }, [importableGuestData, persist]);
+  }, [importableGuestData, persist, persistLists]);
 
   applyToSavedRef.current = (job: WrittenJob) => {
     const saved = resultsRef.current.find((r) => r.id === job.resultId);
@@ -495,6 +586,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         canReadWritten,
         writtenJobs,
         queueWritten,
+        classLists,
+        saveClassList,
+        deleteClassList,
       }}
     >
       {children}

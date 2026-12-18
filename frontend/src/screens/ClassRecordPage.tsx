@@ -5,6 +5,7 @@ import { ReportCard } from '../components/ReportCard';
 import { Reveal } from '../components/Reveal';
 import { classRecord, COMPONENT_LABEL, WEIGHT_PRESETS } from '../core/deped';
 import { classRecordTable } from '../core/reports';
+import { listFor, matchName } from '../core/roster';
 import type { Exam } from '../core/types';
 import { useAuth } from '../lib/auth';
 import { useStore } from '../lib/storage';
@@ -148,8 +149,17 @@ function ClassRecordBody({
   details: (string | undefined)[];
   results: ReturnType<typeof useStore>['results'];
 }) {
+  const { classLists } = useStore();
   const preset = WEIGHT_PRESETS.find((p) => p.id === presetId) ?? WEIGHT_PRESETS[0]!;
-  const rec = classRecord(group.exams, results, preset.weights);
+  const roster = listFor(classLists, group.section);
+  // With a class list, each paper goes under the learner's listed name.
+  const named = roster
+    ? results.map((r) => {
+        const m = matchName(r.name, roster.names);
+        return m ? { ...r, name: m.name } : r;
+      })
+    : results;
+  const rec = classRecord(group.exams, named, preset.weights, roster?.names);
   const table = classRecordTable(rec);
   const missingPapers = rec.students.reduce((s, st) => s + st.missing, 0);
 
@@ -189,9 +199,10 @@ function ClassRecordBody({
       {missingPapers > 0 && (
         <div className="note">
           <p>
-            {missingPapers} missing paper{missingPapers > 1 ? 's' : ''} count as zero. A learner
-            whose name is spelled differently on two papers shows up twice: fix the name on the
-            Results tab.
+            {missingPapers} missing paper{missingPapers > 1 ? 's' : ''} count as zero.{' '}
+            {roster
+              ? 'Names are matched to your class list.'
+              : 'A learner whose name is spelled differently on two papers shows up twice: add a class list, or fix the name on the Results tab.'}
           </p>
         </div>
       )}

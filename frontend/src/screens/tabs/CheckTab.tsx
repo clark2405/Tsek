@@ -22,6 +22,7 @@ import {
   reviewFromScan,
   wantsPage,
 } from '../../core/scoring';
+import { listFor, matchName } from '../../core/roster';
 import { fmt, mpsTone, pct } from '../../core/stats';
 import type { Exam, ExamItem, ExamResult, ResultRow, ReviewDraft } from '../../core/types';
 import { prepPhoto } from '../../lib/photo';
@@ -108,6 +109,7 @@ export function CheckTab({
     queueWritten,
     updateExam,
     getExamResults,
+    classLists,
   } = useStore();
   const { showToast } = useToast();
 
@@ -513,6 +515,9 @@ export function CheckTab({
     });
   };
 
+  const roster = review ? listFor(classLists, review.section || exam.section) : undefined;
+  const nameMatch = roster && review ? matchName(review.name, roster.names) : null;
+
   const handleSaveReview = () => {
     if (!review) return;
     const res: ExamResult = {
@@ -712,12 +717,38 @@ export function CheckTab({
                 <input
                   ref={nameInputRef}
                   className="in"
+                  list={roster ? 'tsek-roster' : undefined}
                   value={review.name}
                   placeholder="Student name"
                   onChange={(e) => setReview({ ...review, name: e.target.value })}
                 />
               </label>
             </div>
+            {roster && (
+              <datalist id="tsek-roster">
+                {roster.names.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            )}
+            {roster && review.name.trim() && !nameMatch?.exact && (
+              <p className="small" role="status">
+                {nameMatch ? (
+                  <>
+                    On the class list as <b>{nameMatch.name}</b>{' '}
+                    <button
+                      type="button"
+                      className="okBtn press"
+                      onClick={() => setReview({ ...review, name: nameMatch.name })}
+                    >
+                      Use this name
+                    </button>
+                  </>
+                ) : (
+                  <>Not on the class list for {roster.section}. Check the spelling.</>
+                )}
+              </p>
+            )}
             {review.crops?.name && !review.name && (
               <img
                 className="crop"

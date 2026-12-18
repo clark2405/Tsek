@@ -1,5 +1,5 @@
 /**
- * Keeps a signed-in teacher's exams and results in step with Supabase.
+ * Keeps a signed-in teacher's exams, results and class lists in step with Supabase.
  *
  * The phone's copy (localStorage) is what the app reads; this file sends
  * changes up and brings other phones' changes down. Every change goes into an
@@ -16,9 +16,16 @@
  *   what comes down, since it will be sent next; everything else is replaced
  *   by the server's copy.
  */
-import type { Exam, ExamItem, ExamResult, ResultRow } from '../core/types';
+import type { ClassList, Exam, ExamItem, ExamResult, ResultRow } from '../core/types';
 
-export type SyncKind = 'exam' | 'result';
+export type SyncKind = 'exam' | 'result' | 'classList';
+
+/** What is synced. Class lists are optional so older callers need not pass them. */
+export interface SyncData {
+  exams: Exam[];
+  results: ExamResult[];
+  classLists?: ClassList[];
+}
 
 export interface OutboxEntry {
   kind: SyncKind;
@@ -28,6 +35,7 @@ export interface OutboxEntry {
   deleted: boolean;
   exam?: Exam;
   result?: ExamResult;
+  classList?: ClassList;
 }
 
 /** A row of `public.exams` as the app sends and reads it. */
@@ -62,15 +70,28 @@ export interface ResultRecord {
   updated_at?: string;
 }
 
+/** A row of `public.class_lists` as the app sends and reads it. */
+export interface ClassListRecord {
+  id: string;
+  section: string;
+  names: string[];
+  at: number;
+  client_at: number;
+  deleted_at: string | null;
+  updated_at?: string;
+}
+
 export interface PullPage {
   exams: ExamRecord[];
   results: ResultRecord[];
+  classLists?: ClassListRecord[];
 }
 
 /** What the engine needs from the server; Supabase in the app, a fake in tests. */
 export interface SyncRemote {
   pushExams(rows: ExamRecord[]): Promise<void>;
   pushResults(rows: ResultRecord[]): Promise<void>;
+  pushClassLists?(rows: ClassListRecord[]): Promise<void>;
   /** Rows changed at or after `since` (server time, ISO), oldest first. */
   pull(since: string | null): Promise<PullPage>;
 }
@@ -177,6 +198,26 @@ export function recordToResult(row: ResultRecord): ExamResult {
   };
 }
 
+export function classListToRecord(list: ClassList, clientAt: number, deleted: boolean): ClassListRecord {
+  return {
+    id: list.id,
+    section: deleted ? '' : list.section,
+    names: deleted ? [] : list.names,
+    at: deleted ? 0 : list.at || 0,
+    client_at: clientAt,
+    deleted_at: deleted ? new Date(clientAt).toISOString() : null,
+  };
+}
+
+export function recordToClassList(row: ClassListRecord): ClassList {
+  return {
+    id: row.id,
+    section: row.section ?? '',
+    names: Array.isArray(row.names) ? row.names.map(String) : [],
+    at: Number(row.at) || Number(row.client_at) || 0,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Outbox
 // ---------------------------------------------------------------------------
@@ -199,11 +240,7 @@ export function enqueue(outbox: OutboxEntry[], changes: OutboxEntry[]): OutboxEn
  * object whenever it changes it, so an object that is not the same one as
  * before has changed.
  */
-export function diffChanges(
-  prev: { exams: Exam[]; results: ExamResult[] },
-  next: { exams: Exam[]; results: ExamResult[] },
-  clientAt: number
-): OutboxEntry[] {
+export function diffChanges(prev: SyncData, next: SyncData, clientAt: number): OutboxEntry[] {
   const out: OutboxEntry[] = [];
   const prevExams = new Map(prev.exams.map((e) => [e.id, e]));
   const nextExamIds = new Set<string>();
@@ -223,12 +260,21 @@ export function diffChanges(
   for (const r of prev.results) {
     if (!nextResultIds.has(r.id)) out.push({ kind: 'result', id: r.id, clientAt, deleted: true, result: r });
   }
+  const prevLists = new Map((prev.classLists ?? []).map((c) => [c.id, c]));
+  const nextListIds = new Set<string>();
+  for (const c of next.classLists ?? []) {
+    nextListIds.add(c.id);
+    if (prevLists.get(c.id) !== c) out.push({ kind: 'classList', id: c.id, clientAt, deleted: false, classList: c });
+  }
+  for (const c of prev.classLists ?? []) {
+    if (!nextListIds.has(c.id)) out.push({ kind: 'classList', id: c.id, clientAt, deleted: true, classList: c });
+  }
   return out;
 }
 
 /** Every exam and result as a change: for the first sync of an account. */
-export function everything(data: { exams: Exam[]; results: ExamResult[] }, clientAt: number): OutboxEntry[] {
-  return diffChanges({ exams: [], results: [] }, data, clientAt);
+export function everything(data: SyncData, clientAt: number): OutboxEntry[] {
+  return diffChanges({ exams: [], results: [], classLists: [] }, data, clientAt);
 }
 
 // ---------------------------------------------------------------------------
@@ -241,10 +287,10 @@ export function everything(data: { exams: Exam[]; results: ExamResult[] }, clien
  * dropped with it.
  */
 export function mergePulled(
-  local: { exams: Exam[]; results: ExamResult[] },
+  local: SyncData,
   page: PullPage,
   outbox: OutboxEntry[]
-): { exams: Exam[]; results: ExamResult[]; changed: boolean } {
+): { exams: Exam[]; results: ExamResult[]; classLists: ClassList[]; changed: boolean } {
   const pending = new Set(outbox.map(keyOf));
   let changed = false;
 
@@ -270,6 +316,18 @@ export function mergePulled(
     }
   }
 
+  const localLists = local.classLists ?? [];
+  const lists = new Map(localLists.map((c) => [c.id, c]));
+  for (const row of page.classLists ?? []) {
+    if (pending.has(`classList:${row.id}`)) continue;
+    if (row.deleted_at) {
+      if (lists.delete(row.id)) changed = true;
+    } else {
+      lists.set(row.id, recordToClassList(row));
+      changed = true;
+    }
+  }
+
   for (const [id, r] of results) {
     if (!exams.has(r.examId) && !pending.has(`result:${id}`)) {
       results.delete(id);
@@ -277,7 +335,7 @@ export function mergePulled(
     }
   }
 
-  if (!changed) return { exams: local.exams, results: local.results, changed };
+  if (!changed) return { exams: local.exams, results: local.results, classLists: localLists, changed };
   // Keep the phone's order; new items go at the end.
   const order = (ids: string[], map: Map<string, unknown>) => [
     ...ids.filter((id) => map.has(id)),
@@ -286,6 +344,7 @@ export function mergePulled(
   return {
     exams: order(local.exams.map((e) => e.id), exams).map((id) => exams.get(id)!),
     results: order(local.results.map((r) => r.id), results).map((id) => results.get(id)!),
+    classLists: order(localLists.map((c) => c.id), lists).map((id) => lists.get(id)!),
     changed,
   };
 }
@@ -293,7 +352,7 @@ export function mergePulled(
 /** The newest server time in a page, the place to start the next pull. */
 export function nextCursor(page: PullPage, prev: string | null): string | null {
   let best = prev;
-  for (const row of [...page.exams, ...page.results]) {
+  for (const row of [...page.exams, ...page.results, ...(page.classLists ?? [])]) {
     if (row.updated_at && (!best || row.updated_at > best)) best = row.updated_at;
   }
   return best;
@@ -345,8 +404,8 @@ export class SyncEngine {
     private readonly prefix: string,
     /** Reads and replaces the phone's lists. */
     private readonly data: {
-      read: () => { exams: Exam[]; results: ExamResult[] };
-      replace: (next: { exams: Exam[]; results: ExamResult[] }) => void;
+      read: () => SyncData;
+      replace: (next: Required<SyncData>) => void;
     },
     private readonly now: () => number = () => Date.now()
   ) {
@@ -370,7 +429,7 @@ export class SyncEngine {
   }
 
   /** Records a change made on this phone. */
-  record(prev: { exams: Exam[]; results: ExamResult[] }, next: { exams: Exam[]; results: ExamResult[] }): void {
+  record(prev: SyncData, next: SyncData): void {
     const changes = diffChanges(prev, next, this.now());
     if (changes.length === 0) return;
     this.outbox = enqueue(this.outbox, changes);
@@ -416,8 +475,12 @@ export class SyncEngine {
     const results = sending
       .filter((e) => e.kind === 'result' && e.result)
       .map((e) => resultToRecord(e.result!, e.clientAt, e.deleted));
+    const lists = sending
+      .filter((e) => e.kind === 'classList' && e.classList)
+      .map((e) => classListToRecord(e.classList!, e.clientAt, e.deleted));
     if (exams.length) await this.remote.pushExams(exams);
     if (results.length) await this.remote.pushResults(results);
+    if (lists.length && this.remote.pushClassLists) await this.remote.pushClassLists(lists);
     // Keep anything changed again while sending.
     const sent = new Map(sending.map((e) => [keyOf(e), e.clientAt]));
     this.outbox = this.outbox.filter((e) => sent.get(keyOf(e)) !== e.clientAt);
@@ -427,7 +490,9 @@ export class SyncEngine {
   private async pull(): Promise<void> {
     const page = await this.remote.pull(pullSince(this.meta.cursor));
     const merged = mergePulled(this.data.read(), page, this.outbox);
-    if (merged.changed) this.data.replace({ exams: merged.exams, results: merged.results });
+    if (merged.changed) {
+      this.data.replace({ exams: merged.exams, results: merged.results, classLists: merged.classLists });
+    }
     this.meta = { ...this.meta, cursor: nextCursor(page, this.meta.cursor) };
     this.save();
   }
