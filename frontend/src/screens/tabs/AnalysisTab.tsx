@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { Art } from '../../components/Icon';
@@ -6,7 +7,7 @@ import { ReportCard } from '../../components/ReportCard';
 import { Reveal } from '../../components/Reveal';
 import { useToast } from '../../components/Toast';
 import { itemTable, leastMasteredTable, mpsTable, tosTable } from '../../core/reports';
-import { TSHORT } from '../../core/scoring';
+import { blankItem, TSHORT } from '../../core/scoring';
 import {
   ANALYSIS_MIN,
   fileName,
@@ -20,6 +21,7 @@ import {
 } from '../../core/stats';
 import type { Exam, ExamItem } from '../../core/types';
 import { useAuth } from '../../lib/auth';
+import { isReadApiConfigured, postRemedial, ReadApiError, remedialBody } from '../../lib/readApi';
 import { useStore } from '../../lib/storage';
 
 const TAG_TEXT: Record<Exclude<ChoiceTag, ''>, string> = {
@@ -98,8 +100,15 @@ function DepEdReports({ exam, hasPapers }: { exam: Exam; hasPapers: boolean }) {
   );
 }
 
+/** Below this share right, an item goes into the retake or remedial quiz. */
+const RETEACH_BELOW = 0.75;
+const RETAKE_MAX = 10;
+
 export function AnalysisTab({ exam }: { exam: Exam }) {
-  const { results, updateExam } = useStore();
+  const { results, updateExam, createExam } = useStore();
+  const { status } = useAuth();
+  const navigate = useNavigate();
+  const [drafting, setDrafting] = useState(false);
   const { showToast } = useToast();
   const [confirmFix, setConfirmFix] = useState<number | null>(null);
   const confirmTimer = useRef<number | undefined>(undefined);
@@ -126,6 +135,47 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
     .sort((a, b) => a.p - b.p)
     .slice(0, 5)
     .filter((s) => s.p < 0.75);
+  const hard = st
+    .filter((s) => s.p < RETEACH_BELOW)
+    .sort((a, b) => a.p - b.p)
+    .slice(0, RETAKE_MAX)
+    .sort((a, b) => a.i - b.i);
+  const canDraft = isReadApiConfigured && status === 'authenticated';
+
+  const openNewExam = (title: string, items: Exam['items']) => {
+    const ex = createExam({ section: exam.section });
+    updateExam({ ...ex, title, subject: exam.subject, lenient: exam.lenient, items });
+    navigate(`/app/exam/${ex.id}?tab=key`);
+    window.scrollTo(0, 0);
+  };
+
+  const makeRetake = () => {
+    openNewExam(
+      `Retake: ${exam.title || 'Untitled exam'}`,
+      hard.map((s) => ({ ...exam.items[s.i]! }))
+    );
+    showToast(`Retake made with ${hard.length} item${hard.length > 1 ? 's' : ''}. Edit it, then print.`);
+  };
+
+  const draftRemedial = async () => {
+    setDrafting(true);
+    try {
+      const body = remedialBody(
+        exam,
+        hard.map((s) => ({ index: s.i, percent: s.p * 100 })),
+        Math.min(20, Math.max(5, hard.length * 2))
+      );
+      const reply = await postRemedial(body);
+      const items = reply.items.map((it) => ({ ...blankItem(it.type), ...it }));
+      openNewExam(`Remedial: ${exam.title || 'Untitled exam'}`, items);
+      showToast(`Claude drafted ${items.length} items. Check each one before printing.`);
+    } catch (e) {
+      showToast(e instanceof ReadApiError ? e.message : 'Couldn’t draft the quiz. Try again.');
+    } finally {
+      setDrafting(false);
+    }
+  };
+
   const checks = keyChecks(exam, results);
   const flagged = new Set(checks.map((c) => c.i));
   const suggested = new Map(checks.filter((c) => c.suggest).map((c) => [c.i, c.suggest!]));
@@ -210,6 +260,20 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
           </>
         ) : (
           <p className="soft">Every item was answered right by at least 75% of the class. 🎉</p>
+        )}
+        {hard.length > 0 && (
+          <div className="adds">
+            <Button variant="pill" onClick={makeRetake}>
+              {hard.length > 1
+                ? `Make a retake of the ${hard.length} weakest items`
+                : 'Make a retake of this item'}
+            </Button>
+            {canDraft && (
+              <Button variant="pill" onClick={draftRemedial} disabled={drafting}>
+                {drafting ? 'Claude is writing…' : 'Draft new questions with Claude'}
+              </Button>
+            )}
+          </div>
         )}
       </Reveal>
 

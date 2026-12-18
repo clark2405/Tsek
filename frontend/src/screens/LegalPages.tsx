@@ -76,7 +76,9 @@ export function PrivacyPage() {
               the photo, made smaller in your browser) are sent securely to Tsek’s server once and
               read by Claude, an AI model made by Anthropic, which acts as our sub-processor. Tsek{' '}
               <strong>does not keep these pictures</strong> after they are read; only the answers
-              are saved, each marked as Claude’s suggestion so you can check it.
+              are saved, each marked as Claude’s suggestion so you can check it. If you ask Claude
+              to draft a remedial quiz, only the test’s questions and answer key and the share of
+              the class that got each one right are sent; no names or papers.
             </li>
             <li>
               <strong>Signed in:</strong> Your exams, results and class lists are kept on your phone, so Tsek

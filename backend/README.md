@@ -51,14 +51,16 @@ edit wins, the photo cap). Point it at a server with `PGHOST`, `PGPORT` and
 ## API: `src/`
 
 Hono on Node, in TypeScript. The browser does everything else straight with
-Supabase; this server only reads papers with Claude, because that needs the
-Claude API key and is counted against each teacher's monthly photos.
+Supabase; this server only makes the Claude calls (reading papers and drafting
+remedial quizzes), because those need the Claude API key and are counted
+against each teacher's monthly photos.
 
 | Route | What it does |
 |---|---|
 | `GET /health` | Answers `{ "ok": true }`. |
 | `GET /usage` | This month's photos: `{ used, cap, left }`. |
 | `POST /read-sheet` | Reads one paper and answers in the app's `SheetReadOutput` shape, plus `problems` (item numbers missing or given twice) and `left`. |
+| `POST /remedial` | Drafts new items on the competencies of the items a class found hardest: `{ items, left }`, items in the app's `ExamItem` shape. Counts as one photo. |
 
 `POST /read-sheet` takes the teacher's Supabase access token
 (`Authorization: Bearer …`) and one of:
@@ -76,7 +78,13 @@ the server then checks one answer per item, keeps essay scores within the
 item's points, and marks unsure, missing or doubled answers as unclear for the
 teacher to confirm.
 
-What can go wrong, and what the app is told:
+`POST /remedial` takes `{ "subject", "title", "count": 3–20, "items": [{ "type", "q", "key", "choices", "competency", "percent" }] }`
+(up to 20 hard items; `percent` is the share of the class that got it right).
+No names or papers are sent. Claude answers in a fixed schema; the server
+keeps only items with a usable key (a letter for multiple choice, T or F, or a
+written answer) and at most `count`. The teacher edits them before printing.
+
+What can go wrong, and what the app is told (both POST routes):
 
 | Status | `error` | When | Photo counted? |
 |---|---|---|---|

@@ -4,7 +4,7 @@
  * signed-in Supabase account; guests and preview sign-in never send pictures.
  */
 import { enumKeys, itemMax } from '../core/scoring';
-import type { Exam, ReviewCrops, SheetReadOutput } from '../core/types';
+import type { Exam, ExamItem, ReviewCrops, SheetReadOutput } from '../core/types';
 import { supabase } from './supabase';
 
 export const READ_API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
@@ -95,9 +95,13 @@ export async function sendReadSheet(
   body: ReadBody,
   fetchImpl: typeof fetch
 ): Promise<ReadSheetReply> {
+  return sendJson<ReadSheetReply>(`${url}/read-sheet`, token, body, fetchImpl);
+}
+
+async function sendJson<T>(url: string, token: string, body: unknown, fetchImpl: typeof fetch): Promise<T> {
   let res: Response;
   try {
-    res = await fetchImpl(`${url}/read-sheet`, {
+    res = await fetchImpl(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -106,8 +110,40 @@ export async function sendReadSheet(
     throw new ReadApiError('offline', 'Could not reach Tsek’s server. Tsek will try again.');
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; retryAfter?: number };
-  if (res.ok) return data as ReadSheetReply;
+  if (res.ok) return data as T;
   const code: ReadApiErrorCode = KNOWN.includes(data.error as ReadApiErrorCode) ? (data.error as ReadApiErrorCode) : 'server_error';
   const retryAfter = Number(res.headers.get('Retry-After')) || data.retryAfter;
   throw new ReadApiError(code, data.message || 'Couldn’t read it', retryAfter || undefined);
+}
+
+/** What the server needs to draft a remedial quiz: the hardest items and how the class did. */
+export function remedialBody(exam: Exam, hard: Array<{ index: number; percent: number }>, count: number) {
+  return {
+    subject: exam.subject,
+    title: exam.title,
+    count,
+    items: hard.map(({ index, percent }) => {
+      const it = exam.items[index]!;
+      return {
+        type: it.type,
+        q: it.q || '',
+        key: it.type === 'enum' ? enumKeys(it).join(', ') : String(it.key || ''),
+        choices: it.type === 'mc' ? (it.choices ?? []).slice(0, Number(it.opts) || 4) : [],
+        competency: it.competency || '',
+        percent: Math.round(percent),
+      };
+    }),
+  };
+}
+
+export async function postRemedial(
+  body: ReturnType<typeof remedialBody>
+): Promise<{ items: ExamItem[]; left: number }> {
+  if (!isReadApiConfigured) throw new ReadApiError('bad_request', 'Drafting with Claude is not switched on.');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ReadApiError('offline', 'No signal. Try again when you are back online.');
+  }
+  const token = await accessToken();
+  if (!token) throw new ReadApiError('signed_out', 'Sign in again to draft with Claude.');
+  return sendJson(`${READ_API_URL}/remedial`, token, body, fetch);
 }

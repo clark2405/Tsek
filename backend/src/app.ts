@@ -6,6 +6,7 @@
  *   GET  /health      is the server up
  *   GET  /usage       this month's photos: used, cap, left
  *   POST /read-sheet  read one paper (whole photo, or the written boxes of a Tsek sheet)
+ *   POST /remedial    draft a short remedial quiz from the items a class found hardest
  */
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -15,6 +16,7 @@ import { ReadError, type ReadRequest, type SheetReading } from './claude.ts';
 import { Item } from './items.ts';
 import type { RateLimiter } from './limits.ts';
 import type { Image } from './prompt.ts';
+import { RemedialBody, type DraftItem, type RemedialRequest } from './remedial.ts';
 
 export interface Deps {
   /** The teacher's id from their Supabase access token, or null if it is not valid. */
@@ -24,6 +26,7 @@ export interface Deps {
   refund(teacherId: string, n: number): Promise<void>;
   used(teacherId: string): Promise<number>;
   read(req: ReadRequest): Promise<SheetReading>;
+  remedial(req: RemedialRequest): Promise<DraftItem[]>;
   limiter: RateLimiter;
   /** Photos each teacher may have read per month. */
   cap: number;
@@ -99,6 +102,7 @@ export function createApp(deps: Deps) {
   // Everything below needs a signed-in teacher.
   app.use('/usage', auth);
   app.use('/read-sheet', auth);
+  app.use('/remedial', auth);
   async function auth(c: Context<Vars>, next: () => Promise<void>) {
     const h = c.req.header('Authorization') ?? '';
     const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
@@ -120,7 +124,6 @@ export function createApp(deps: Deps) {
       onError: (c) => fail(c, 413, 'too_big', 'The pictures are too big. Take the photo again.'),
     }),
     async (c) => {
-      const teacherId = c.get('teacherId');
       const raw = await c.req.json().catch(() => null);
       const parsed = Body.safeParse(raw);
       if (!parsed.success) return fail(c, 400, 'bad_request', 'That request could not be read.');
@@ -132,44 +135,66 @@ export function createApp(deps: Deps) {
         }
       }
 
-      const slot = deps.limiter.take(teacherId);
-      if (!slot.ok) {
-        c.header('Retry-After', String(slot.retryAfter));
-        return fail(c, 429, 'slow_down', 'Too many papers at once. Wait a moment, then try again.', {
-          retryAfter: slot.retryAfter,
-        });
-      }
-
-      const n = photosIn(req);
-      try {
-        const left = await deps.claim(teacherId, deps.cap, n);
-        if (left < 0) {
-          return fail(c, 403, 'monthly_limit', `You have used this month’s ${deps.cap} photos. Bubbles on Tsek sheets are still read on your phone.`, {
-            cap: deps.cap,
-          });
-        }
-        try {
-          const reading = await deps.read(req);
-          return c.json({ ...reading, left });
-        } catch (err) {
-          await deps.refund(teacherId, n).catch((e) => log('refund failed', { teacherId, error: String(e) }));
-          const e = err instanceof ReadError ? err : new ReadError('setup', String(err));
-          if (e.kind === 'busy') {
-            const wait = e.retryAfter ?? 20;
-            c.header('Retry-After', String(wait));
-            return fail(c, 503, 'busy', 'Claude is busy right now. Tsek will try again shortly.', { retryAfter: wait });
-          }
-          if (e.kind === 'refused' || e.kind === 'unreadable') {
-            return fail(c, 422, 'unreadable', 'Tsek could not read this paper. Retake the photo, or type the answers.');
-          }
-          log('read failed', { teacherId, error: e.message });
-          return fail(c, 502, 'server_error', 'Something went wrong on Tsek’s side. Try again later.');
-        }
-      } finally {
-        slot.done();
-      }
+      return counted(c, photosIn(req), {
+        limit: `You have used this month’s ${deps.cap} photos. Bubbles on Tsek sheets are still read on your phone.`,
+        unreadable: 'Tsek could not read this paper. Retake the photo, or type the answers.',
+        run: () => deps.read(req),
+      });
     }
   );
+
+  app.post('/remedial', bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, 'too_big', 'Too much to send at once.') }), async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = RemedialBody.safeParse(raw);
+    if (!parsed.success) return fail(c, 400, 'bad_request', 'That request could not be read.');
+    const req = parsed.data;
+    // A quiz counts as one photo against the month's cap.
+    return counted(c, 1, {
+      limit: `You have used this month’s ${deps.cap} photos, and a remedial quiz counts as one. You can still make a retake of the same items.`,
+      unreadable: 'Claude could not write this quiz. Try again, or make a retake of the same items.',
+      run: async () => ({ items: await deps.remedial(req) }),
+    });
+  });
+
+  /**
+   * Runs one Claude call for the signed-in teacher: within the rate limit,
+   * counted against the monthly cap, and given back if the call fails.
+   */
+  async function counted(
+    c: Context<Vars>,
+    n: number,
+    o: { limit: string; unreadable: string; run: () => Promise<object> }
+  ) {
+    const teacherId = c.get('teacherId');
+    const slot = deps.limiter.take(teacherId);
+    if (!slot.ok) {
+      c.header('Retry-After', String(slot.retryAfter));
+      return fail(c, 429, 'slow_down', 'Too many at once. Wait a moment, then try again.', {
+        retryAfter: slot.retryAfter,
+      });
+    }
+    try {
+      const left = await deps.claim(teacherId, deps.cap, n);
+      if (left < 0) return fail(c, 403, 'monthly_limit', o.limit, { cap: deps.cap });
+      try {
+        const out = await o.run();
+        return c.json({ ...out, left });
+      } catch (err) {
+        await deps.refund(teacherId, n).catch((e) => log('refund failed', { teacherId, error: String(e) }));
+        const e = err instanceof ReadError ? err : new ReadError('setup', String(err));
+        if (e.kind === 'busy') {
+          const wait = e.retryAfter ?? 20;
+          c.header('Retry-After', String(wait));
+          return fail(c, 503, 'busy', 'Claude is busy right now. Tsek will try again shortly.', { retryAfter: wait });
+        }
+        if (e.kind === 'refused' || e.kind === 'unreadable') return fail(c, 422, 'unreadable', o.unreadable);
+        log('claude call failed', { teacherId, route: c.req.path, error: e.message });
+        return fail(c, 502, 'server_error', 'Something went wrong on Tsek’s side. Try again later.');
+      }
+    } finally {
+      slot.done();
+    }
+  }
 
   app.notFound((c) => fail(c as Context, 400, 'not_found', 'No such route.'));
   app.onError((err, c) => {

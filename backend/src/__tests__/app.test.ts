@@ -32,6 +32,10 @@ function setup(over: Partial<Deps> = {}) {
     },
     used: async (id) => usage.get(id) ?? 0,
     read: async () => reading,
+    remedial: async (req) =>
+      Array.from({ length: req.count }, (_, i) => ({
+        type: 'tf' as const, q: `Item ${i + 1}`, key: 'T', choices: [], opts: 4, pts: 1, need: 1, rubric: '', competency: '',
+      })),
     limiter: rateLimiter({ perWindow: 100, windowMs: 60_000, atOnce: 5 }),
     cap: 3,
     allowedOrigins: ['https://app.example'],
@@ -174,6 +178,46 @@ describe('POST /read-sheet', () => {
     const res = await post(photo);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+  });
+});
+
+describe('POST /remedial', () => {
+  const body = {
+    subject: 'Science 6',
+    items: [{ type: 'mc', q: 'Which part absorbs water?', key: 'B', choices: ['Stem', 'Roots'], competency: 'Plant parts', percent: 40 }],
+    count: 5,
+  };
+  const send = (app: ReturnType<typeof setup>['app'], b: unknown, token = 'good-token') =>
+    app.request('/remedial', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+    });
+
+  it('drafts the items and counts one photo', async () => {
+    const { app, usage } = setup();
+    const res = await send(app, body);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.items).toHaveLength(5);
+    expect(json.left).toBe(2);
+    expect(usage.get('teacher-1')).toBe(1);
+  });
+
+  it('needs a signed-in teacher and a sensible request', async () => {
+    const { app } = setup();
+    expect((await send(app, body, 'forged')).status).toBe(401);
+    expect((await send(app, { ...body, items: [] })).status).toBe(400);
+    expect((await send(app, { prompt: 'write me a poem' })).status).toBe(400);
+  });
+
+  it('stops at the cap and gives the photo back when Claude cannot help', async () => {
+    const { app, usage } = setup({ cap: 1, remedial: async () => { throw new ReadError('unreadable', 'x'); } });
+    const res = await send(app, body);
+    expect(res.status).toBe(422);
+    expect(usage.get('teacher-1')).toBe(0);
+    const capped = setup({ cap: 0 });
+    expect((await send(capped.app, body)).status).toBe(403);
   });
 });
 

@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { readWithClaude } from './claude.ts';
 import { rateLimiter } from './limits.ts';
+import { draftRemedial } from './remedial.ts';
 import { serviceClient, supabaseDeps } from './supabase.ts';
 
 function need(name: string): string {
@@ -26,6 +27,7 @@ const db = serviceClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY')
 const app = createApp({
   ...supabaseDeps(db),
   read: (req) => readWithClaude(claude, req),
+  remedial: (req) => draftRemedial(claude, req),
   limiter: rateLimiter({ perWindow: 40, windowMs: 10 * 60_000, atOnce: 2 }),
   cap: Number(process.env.PHOTO_CAP) || 200,
   allowedOrigins: need('ALLOWED_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
