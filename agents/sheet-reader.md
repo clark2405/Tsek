@@ -4,15 +4,24 @@ Reads one photographed answer sheet and gives back what the student marked. Tsek
 then scores it against the key, and the teacher confirms the score before it is
 saved.
 
-- **Used by:** the Check tab. Today that is `prompt()` and `pump()` in
-  [`frontend/index.html`](../frontend/index.html). Later it will be
-  `POST /read-sheet` in `backend/`.
-- **Model:** today it is whatever the Claude artifact host picks. In the backend
-  it will be `claude-opus-5-5` with structured outputs.
-- **Input:** one JPEG, resized in the browser to 1800 px on the long side, plus
-  the exam's item list.
+- **Used by:** `POST /read-sheet` in [`backend/`](../backend/), written in
+  [`backend/src/prompt.ts`](../backend/src/prompt.ts). The older one-message
+  version below is still in `buildSheetPrompt()` in
+  `frontend/src/core/scoring.ts`, for the Claude artifact host.
+- **Model:** `claude-opus-5-5`, effort `medium`, with structured outputs: the
+  reply must match the schema in
+  [`backend/src/claude.ts`](../backend/src/claude.ts).
+- **Input:** either the written boxes cut from a Tsek sheet (one picture per
+  item, plus the name box), or up to four pages of any paper, resized in the
+  browser to 1800 px on the long side. The exam's item list goes with them.
 
-## Prompt
+In the backend the rules sit in the system prompt and the items and pictures in
+the message, and the reply has a fixed shape: every answer has `answer`,
+`parts` (enumeration answers), `confidence` (`high`, `medium`, `low`), `score`
+and `reason`. The server then marks `low` answers, and any item missing or
+given twice, as unclear for the teacher.
+
+## Prompt (the artifact-host version)
 
 `{items}` is filled with one line per item:
 

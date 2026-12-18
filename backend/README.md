@@ -1,6 +1,6 @@
 # Backend
 
-Tsek's database setup and (soon) its API server. See
+Tsek's database setup and its API server. See
 [`documents/PLAN.md`](../documents/PLAN.md), Phase 3.
 
 ## Database: `supabase/`
@@ -47,9 +47,59 @@ migrations and runs the checks in `schema-test.sql` (who can see what, newest
 edit wins, the photo cap). Point it at a server with `PGHOST`, `PGPORT` and
 `PGUSER` (a superuser). CI runs it on every pull request.
 
-## API (next)
+## API: `src/`
 
-Hono on Node, in TypeScript. `POST /read-sheet` sends the written answers on a
-sheet to Claude with the prompt in [`agents/`](../agents/). The Claude API key
-and the Supabase service role key stay on the server and never reach the
-browser.
+Hono on Node, in TypeScript. The browser does everything else straight with
+Supabase; this server only reads papers with Claude, because that needs the
+Claude API key and is counted against each teacher's monthly photos.
+
+| Route | What it does |
+|---|---|
+| `GET /health` | Answers `{ "ok": true }`. |
+| `GET /usage` | This month's photos: `{ used, cap, left }`. |
+| `POST /read-sheet` | Reads one paper and answers in the app's `SheetReadOutput` shape, plus `problems` (item numbers missing or given twice) and `left`. |
+
+`POST /read-sheet` takes the teacher's Supabase access token
+(`Authorization: Bearer …`) and one of:
+
+- `{ "mode": "boxes", "items": [...], "boxes": [{ "n": 3, "image": "data:image/jpeg;base64,…" }], "name": "data:…" }`:
+  the written boxes cut from a Tsek sheet (bubbles are read on the phone).
+  Counts as one photo.
+- `{ "mode": "photo", "items": [...], "pages": ["data:image/jpeg;base64,…"] }`:
+  up to four pages of any paper. Counts one photo per page.
+
+The server writes the prompt itself from the items (the rules are in
+[`agents/sheet-reader.md`](../agents/sheet-reader.md)), so the key can only be
+used to read papers. Claude (`claude-opus-5-5`) answers in a fixed JSON schema;
+the server then checks one answer per item, keeps essay scores within the
+item's points, and marks unsure, missing or doubled answers as unclear for the
+teacher to confirm.
+
+What can go wrong, and what the app is told:
+
+| Status | `error` | When | Photo counted? |
+|---|---|---|---|
+| 400 | `bad_request` | Not a JPEG/PNG/WebP, too many pages, boxes that don't match the items | no |
+| 401 | `signed_out` | Missing or expired token | no |
+| 403 | `monthly_limit` | The teacher has used this month's photos (`PHOTO_CAP`, default 200) | no |
+| 413 | `too_big` | The request is over 14 MB | no |
+| 422 | `unreadable` | Claude could not or would not read it | given back |
+| 429 | `slow_down` | Over 40 reads in 10 minutes, or 2 already running (`Retry-After`) | no |
+| 503 | `busy` | Claude is overloaded or unreachable after the SDK's retries (`Retry-After`) | given back |
+| 502 | `server_error` | Anything else; the detail is logged, not shown | given back |
+
+Pictures are read once and never saved; logs hold only ids and error text.
+The rate limit is kept in memory, which is right for one server; with several,
+move it to the database.
+
+### Run it
+
+```
+cd backend
+cp .env.example .env    # fill in the keys; never commit .env
+npm install
+npm run build && node --env-file=.env dist/server.js
+```
+
+`npm test` runs the route and reader tests with fakes in place of Claude and
+Supabase. `npm run build` writes `dist/` for `npm start` on a host.

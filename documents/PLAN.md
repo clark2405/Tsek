@@ -362,8 +362,9 @@ to an empty exams list.
 - [x] Sync the frontend with Supabase, keeping an offline queue for saves made
       without signal (`lib/sync.ts`: outbox on the phone, newest edit wins,
       deletes sent as blank markers); checked end to end against PostgREST
-- [ ] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
+- [x] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
       Supabase token and calls Claude with the `agents/` prompt
+- [ ] Host the API and set its keys (needs your accounts)
 - [x] Tsek sheet v2 (H1): four corner squares and a code strip (exam, key layout,
       page), drawn from one layout in `core/sheetLayout.ts` so the printer and the
       reader agree. Fits A4 and short bond; long exams run to up to 4 pages
@@ -384,8 +385,8 @@ to an empty exams list.
 - [ ] Build a test set of real class papers (Tsek sheets with pencil, pen, poor
       erasures and poor light; one-half crosswise; yellow pad) and measure
       accuracy on each kind
-- [ ] Monthly photo cap and rate limiting
-- [ ] Tests for the API, including bad photos, Claude being busy, and the cap
+- [x] Monthly photo cap and rate limiting (counted in the database, Manila months)
+- [x] Tests for the API, including bad photos, Claude being busy, and the cap
 
 **Exit:** with no signal, a teacher snaps a Tsek sheet on a phone and the bubble
 score appears at once; the written answers fill in when signal returns. A paper on

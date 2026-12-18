@@ -1,4 +1,4 @@
-# Tests the Rust checking core, the frontend and the database schema, and checks
+# Tests the Rust checking core, the frontend, the API and the database schema, and checks
 # that the two cores give the same answers (frontend/src/core/__tests__/wasm-parity.test.ts).
 name: Tests
 
@@ -40,6 +40,22 @@ jobs:
           npm ci
           npm run build:wasm
           npx tsc -b
+          npm test
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: API
+        working-directory: backend
+        run: |
+          npm ci
+          npx tsc -p tsconfig.json --noEmit
           npm test
 
   database:
