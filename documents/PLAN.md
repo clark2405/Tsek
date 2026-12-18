@@ -213,7 +213,7 @@ then moves to a shared package that both apps import (see Phase 6 in §8).
 | Part | Choice | Why |
 |---|---|---|
 | Frontend | **React + TypeScript + Vite**, React Router | OweMe, the sibling app, is React Native, so the future phone app can reuse components and logic. Vite keeps builds fast and simple. |
-| Styling | Plain CSS with the existing tokens moved to `tokens.css` | The OweMe design system is already written as CSS variables, and there's no reason to rewrite it in Tailwind. |
+| Styling | Plain CSS with the Tinta tokens in `tokens.css` | The design system is written as CSS variables, and there's no reason to rewrite it in Tailwind. |
 | Auth and database | **Supabase** (Postgres, Auth, Storage) | Free tier, Google sign-in and email magic links included, and row-level security keeps each teacher's data private. |
 | API server | **Hono on Node, TypeScript** in `backend/` | Small and fast. The Claude API key stays on the server and never reaches the browser. The phone app can call the same API later. |
 | Photo reading | **Claude API, `claude-opus-5-5`**, with structured outputs (`output_config.format`) | Returns JSON that always matches the schema, so `parseJSON` guessing is no longer needed. |
@@ -222,9 +222,12 @@ then moves to a shared package that both apps import (see Phase 6 in §8).
 
 ## 6. Screens to build
 
-Every screen uses the OweMe design system: the warm off-white base, one coral
-accent, tonal chips, the expo-out reveals, and one ambient layer. Follow
+Every screen uses **Tinta**, the look of a checked paper: bond paper and ink,
+a highlighter for the one primary action, red pen only for marks, Bricolage
+Grotesque headlines with mono keys, and a Pisara (chalkboard) dark mode.
+Follow §7 of
 [`.claude/skills/offbrand-design/SKILL.md`](../.claude/skills/offbrand-design/SKILL.md).
+(Tinta replaced the OweMe coral palette in December 2026.)
 
 ### Public (no account needed)
 
@@ -369,7 +372,8 @@ to an empty exams list.
       or was printed before the key changed. About 50 ms a photo on a laptop
 - [x] Written boxes cut out and straightened, shown for the teacher to type from
       (`lib/sheetScan.ts`). Pages of a long sheet join into one paper
-- [ ] Run the reader in a Web Worker if it's slow on low-end Android phones
+- [x] Run the reader in a Web Worker (`lib/omrWorker.ts`), with the Rust core
+      compiled to WebAssembly (`core/`) and the TypeScript reader as fallback
 - [ ] Send those written-box pictures to `POST /read-sheet`, queued when offline
 - [ ] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
       confidence per answer, and checks for missing or duplicate item numbers
@@ -440,7 +444,7 @@ the year, sharing with co-teachers, and print-light sheets.
   (tama, mali, totoo)
 - The item analysis method (upper and lower 27%)
 - The printable answer-sheet layout
-- The OweMe design system and motion tokens
+- The motion tokens (expo-out reveals, 70 ms stagger)
 - "The teacher confirms every score" as the core rule of checking
 
 ## 10. Risks

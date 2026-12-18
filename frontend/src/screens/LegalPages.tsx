@@ -1,3 +1,4 @@
+import { HANDWRITING_READING_LIVE } from '../lib/features';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Reveal, useNavAnim } from '../components/Reveal';
@@ -66,9 +67,15 @@ export function PrivacyPage() {
               answers, item marks, and computed scores.
             </li>
             <li>
-              <strong>Answer-sheet photos:</strong> When photo reading is active, photos are resized
-              in your browser, transmitted securely once for transcription, and{' '}
-              <strong>not stored permanently on Tsek servers</strong> by default.
+              <strong>Answer-sheet photos:</strong> Shaded bubbles on a printed Tsek sheet are read
+              on your phone. That photo <strong>never leaves your device</strong> and is not saved.
+              {HANDWRITING_READING_LIVE ? ' ' : ' Reading handwriting is not switched on yet. When it is, '}
+              {HANDWRITING_READING_LIVE ? 'When you ask Tsek to read handwriting, ' : ''}
+              only the pictures of the written answers (or, for a paper that is not a Tsek sheet,
+              the photo, made smaller in your browser) are sent securely to Tsek’s server once and
+              read by Claude, an AI model made by Anthropic, which acts as our sub-processor. Tsek{' '}
+              <strong>does not keep these pictures</strong> after they are read; only the answers
+              you confirm are saved.
             </li>
             <li>
               <strong>Guest mode:</strong> If you use Tsek without signing in, your exams and scores
