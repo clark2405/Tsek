@@ -39,7 +39,14 @@ jobs:
           workspaces: core
       - run: npm --prefix frontend ci
       # Pages paths are case-sensitive: use the repo's exact name ("/Tsek/").
+      # Accounts and handwriting reading switch on once these repository
+      # variables are set (Settings → Secrets and variables → Actions →
+      # Variables). They are public values; never put a secret key here.
       - run: VITE_BASE_PATH=/${{ github.event.repository.name }}/ npm --prefix frontend run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

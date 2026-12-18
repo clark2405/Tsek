@@ -69,13 +69,14 @@ export function PrivacyPage() {
             <li>
               <strong>Answer-sheet photos:</strong> Shaded bubbles on a printed Tsek sheet are read
               on your phone. That photo <strong>never leaves your device</strong> and is not saved.
-              {HANDWRITING_READING_LIVE ? ' ' : ' Reading handwriting is not switched on yet. When it is, '}
-              {HANDWRITING_READING_LIVE ? 'When you ask Tsek to read handwriting, ' : ''}
+              {HANDWRITING_READING_LIVE
+                ? ' When you are signed in, '
+                : ' Reading handwriting is not switched on yet. When it is, and you are signed in, '}
               only the pictures of the written answers (or, for a paper that is not a Tsek sheet,
               the photo, made smaller in your browser) are sent securely to Tsek’s server once and
               read by Claude, an AI model made by Anthropic, which acts as our sub-processor. Tsek{' '}
               <strong>does not keep these pictures</strong> after they are read; only the answers
-              you confirm are saved.
+              are saved, each marked as Claude’s suggestion so you can check it.
             </li>
             <li>
               <strong>Signed in:</strong> Your exams and results are kept on your phone, so Tsek

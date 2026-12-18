@@ -59,6 +59,8 @@ export interface ReviewDraft {
   section: string;
   url: string;
   rows: ResultRow[];
+  /** The id the paper will be saved under; written answers being read wait on it. */
+  resultId?: string;
   /** 'sheet' when read on the device from a Tsek sheet. */
   source?: 'sheet' | 'claude' | 'typed';
   pages?: number[];

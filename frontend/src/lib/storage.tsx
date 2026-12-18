@@ -7,11 +7,15 @@ import { useAuth } from './auth';
 import { supabase } from './supabase';
 import { SyncEngine, type SyncSnapshot } from './sync';
 import { supabaseRemote } from './syncRemote';
+import { isReadApiConfigured, postReadSheet } from './readApi';
+import { applyWrittenAnswers, WrittenReads, type WrittenJob } from './writtenReads';
 
 /** How long after an edit to wait before sending it, so a burst of edits goes together. */
 const PUSH_DELAY_MS = 1500;
 /** How often to look for other phones' changes while the app is open. */
 const PULL_EVERY_MS = 2 * 60 * 1000;
+
+const sumEarned = (rows: ExamResult['rows']) => rows.reduce((t, r) => t + (Number(r.earned) || 0), 0);
 
 const browserStore = {
   get: (k: string) => window.localStorage.getItem(k),
@@ -86,6 +90,10 @@ interface StoreContextValue {
   deleteResult: (resultId: string) => void;
   addSampleExam: () => { exam: Exam; results: ExamResult[] };
   importGuestWork: () => { importedExams: number; importedResults: number };
+  /** Signed in, with Tsek's server set up: written answers can be read by Claude. */
+  canReadWritten: boolean;
+  writtenJobs: WrittenJob[];
+  queueWritten: (job: Pick<WrittenJob, 'id' | 'resultId' | 'examId' | 'indexes' | 'body'>) => void;
 }
 
 const StoreContext = createContext<StoreContextValue>({
@@ -115,6 +123,9 @@ const StoreContext = createContext<StoreContextValue>({
   deleteResult: () => {},
   addSampleExam: () => createSampleExam(),
   importGuestWork: () => ({ importedExams: 0, importedResults: 0 }),
+  canReadWritten: false,
+  writtenJobs: [],
+  queueWritten: () => {},
 });
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -137,6 +148,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const engineRef = React.useRef<SyncEngine | null>(null);
   const pushTimer = React.useRef<number | undefined>(undefined);
   const [sync, setSync] = useState<SyncSnapshot | null>(null);
+  const readsRef = React.useRef<WrittenReads | null>(null);
+  const [writtenJobs, setWrittenJobs] = useState<WrittenJob[]>([]);
+  const applyToSavedRef = React.useRef<(job: WrittenJob) => boolean>(() => false);
 
   const storageKey = useMemo(() => {
     if (status === 'authenticated' && user) {
@@ -238,6 +252,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [status, user, storageKey]);
 
+  // Written answers waiting for Claude (needs an account and Tsek's server).
+  const canReadWritten = status === 'authenticated' && !!user && isReadApiConfigured;
+  useEffect(() => {
+    if (!canReadWritten || !user || typeof window === 'undefined') return;
+    const reads = new WrittenReads(
+      (body) => postReadSheet(body),
+      browserStore,
+      `tsek.account.${user.id}.reads.v1`,
+      (job) => applyToSavedRef.current(job)
+    );
+    readsRef.current = reads;
+    setWrittenJobs(reads.list());
+    const unsubscribe = reads.subscribe(() => setWrittenJobs(reads.list()));
+    let wake: number | undefined;
+    const run = () => {
+      window.clearTimeout(wake);
+      void reads.process().then(() => {
+        const at = reads.nextWake();
+        if (at) wake = window.setTimeout(run, Math.max(1000, at - Date.now()));
+      });
+    };
+    // Answers that came in while the paper was saved before: put them in now.
+    for (const j of reads.list()) {
+      if (j.status === 'done' && !j.applied && applyToSavedRef.current(j)) reads.markApplied(j.id);
+    }
+    run();
+    window.addEventListener('online', run);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', run);
+      window.clearTimeout(wake);
+      readsRef.current = null;
+      setWrittenJobs([]);
+    };
+  }, [canReadWritten, user]);
+
   const persist = useCallback(
     (nextExams: Exam[], nextResults: ExamResult[]) => {
       const prev = { exams: examsRef.current, results: resultsRef.current };
@@ -324,7 +374,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveResult = useCallback(
-    (result: ExamResult) => {
+    (incoming: ExamResult) => {
+      // Written answers that arrived before this save fill any rows still blank.
+      let result = incoming;
+      const exam = examsRef.current.find((e) => e.id === incoming.examId);
+      const reads = readsRef.current;
+      if (exam && reads) {
+        for (const j of reads.forResult(incoming.id)) {
+          if (j.status !== 'done' || !j.reply) continue;
+          const applied = applyWrittenAnswers(exam, result.rows, j.reply, j.indexes);
+          if (applied.changed) result = { ...result, rows: applied.rows, total: sumEarned(applied.rows) };
+          reads.markApplied(j.id);
+        }
+      }
       const prev = resultsRef.current;
       const idx = prev.findIndex((r) => r.id === result.id);
       const nextResults = idx >= 0 ? prev.map((r, i) => (i === idx ? result : r)) : [...prev, result];
@@ -336,6 +398,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteResult = useCallback(
     (resultId: string) => {
+      for (const j of readsRef.current?.forResult(resultId) ?? []) readsRef.current?.markApplied(j.id);
       const nextResults = resultsRef.current.filter((r) => r.id !== resultId);
       setResults(nextResults);
       persist(examsRef.current, nextResults);
@@ -377,6 +440,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { importedExams: newExams.length, importedResults: newResults.length };
   }, [importableGuestData, persist]);
 
+  applyToSavedRef.current = (job: WrittenJob) => {
+    const saved = resultsRef.current.find((r) => r.id === job.resultId);
+    const exam = examsRef.current.find((e) => e.id === job.examId);
+    if (!saved || !exam || !job.reply) return false;
+    const applied = applyWrittenAnswers(exam, saved.rows, job.reply, job.indexes);
+    if (applied.changed) {
+      const updated = { ...saved, rows: applied.rows, total: sumEarned(applied.rows) };
+      const nextResults = resultsRef.current.map((r) => (r.id === saved.id ? updated : r));
+      setResults(nextResults);
+      persist(examsRef.current, nextResults);
+    }
+    return true;
+  };
+
+  const queueWritten = useCallback((job: Pick<WrittenJob, 'id' | 'resultId' | 'examId' | 'indexes' | 'body'>) => {
+    const reads = readsRef.current;
+    if (!reads) return;
+    reads.add(job);
+    void reads.process();
+  }, []);
+
   const syncState: SyncState = (() => {
     if (status !== 'authenticated') return 'browser';
     // Preview sign-in (no Supabase): the work stays on this device.
@@ -408,6 +492,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deleteResult,
         addSampleExam,
         importGuestWork,
+        canReadWritten,
+        writtenJobs,
+        queueWritten,
       }}
     >
       {children}

@@ -377,8 +377,10 @@ to an empty exams list.
       (`lib/sheetScan.ts`). Pages of a long sheet join into one paper
 - [x] Run the reader in a Web Worker (`lib/omrWorker.ts`), with the Rust core
       compiled to WebAssembly (`core/`) and the TypeScript reader as fallback
-- [ ] Send those written-box pictures to `POST /read-sheet`, queued when offline
-- [ ] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
+- [x] Send those written-box pictures to `POST /read-sheet`, queued when offline
+      (`lib/writtenReads.ts`); answers fill only rows the teacher left blank and are
+      marked as Claude's suggestion
+- [x] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
       confidence per answer, and checks for missing or duplicate item numbers
 - [ ] Confirm-unsure-answers step in the Check tab, showing the photo beside the
       answers

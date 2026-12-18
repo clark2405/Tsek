@@ -25,7 +25,44 @@ import { fmt, mpsTone, pct } from '../../core/stats';
 import type { Exam, ExamItem, ExamResult, ResultRow, ReviewDraft } from '../../core/types';
 import { prepPhoto } from '../../lib/photo';
 import { scanSheetPhoto, SCAN_ERRORS } from '../../lib/sheetScan';
+import { boxesBody, photoBody, postReadSheet, ReadApiError } from '../../lib/readApi';
 import { useStore } from '../../lib/storage';
+import { applyWrittenAnswers, type WrittenJob } from '../../lib/writtenReads';
+
+const WRITTEN_TYPES = new Set(['id', 'enum', 'essay']);
+
+/** Item indexes with a cut-out written box worth sending to Claude. */
+function writtenIndexes(exam: Exam, crops?: { items: Record<number, string> }): number[] {
+  return Object.keys(crops?.items || {})
+    .map(Number)
+    .filter((i) => WRITTEN_TYPES.has(exam.items[i]?.type ?? ''))
+    .sort((a, b) => a - b);
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Couldn’t read the photo'));
+    r.readAsDataURL(blob);
+  });
+}
+
+/** One line on how the written answers of this paper are coming along. */
+function writtenNote(jobs: WrittenJob[]): { text: string; tone: '' | 'warn' | 'mint' } | null {
+  if (!jobs.length) return null;
+  if (jobs.some((j) => j.status === 'reading')) return { text: 'Claude is reading the written answers…', tone: '' };
+  const waiting = jobs.find((j) => j.status === 'waiting');
+  if (waiting) {
+    return {
+      text: waiting.message || 'Written answers will be read when you’re online. You can save now.',
+      tone: 'warn',
+    };
+  }
+  const failed = jobs.find((j) => j.status === 'failed');
+  if (failed) return { text: `${failed.message || 'Couldn’t read the written answers.'} Type them from the pictures.`, tone: 'warn' };
+  return { text: 'Written answers read by Claude. Check them against the pictures.', tone: 'mint' };
+}
 
 export interface PhotoQueueItem {
   id: string;
@@ -61,7 +98,7 @@ export function CheckTab({
   onGoToKey: () => void;
   onGoToResults: () => void;
 }) {
-  const { sampleService, saveResult, deleteResult } = useStore();
+  const { sampleService, saveResult, deleteResult, canReadWritten, writtenJobs, queueWritten } = useStore();
   const { showToast } = useToast();
 
   const [queue, setQueue] = useState<PhotoQueueItem[]>([]);
@@ -141,6 +178,40 @@ export function CheckTab({
     return () => window.cancelAnimationFrame(frame);
   }, [review, currentTotal]);
 
+  /** Sends the written boxes of a scanned sheet to be read, now or when there is signal. */
+  const queueBoxes = useCallback(
+    (resultId: string, page: number, crops: ReviewDraft['crops'], askName: boolean) => {
+      if (!canReadWritten || !crops) return;
+      const indexes = writtenIndexes(exam, crops);
+      if (!indexes.length && !(askName && crops.name)) return;
+      queueWritten({
+        id: `${resultId}:${page}`,
+        resultId,
+        examId: exam.id,
+        indexes,
+        body: boxesBody(exam, crops, indexes, askName),
+      });
+    },
+    [canReadWritten, exam, queueWritten]
+  );
+
+  /** A paper that is not a Tsek sheet, read whole by Claude on Tsek's server. */
+  const readPaperOnServer = useCallback(
+    async (item: PhotoQueueItem): Promise<ReviewDraft> => {
+      const page = await blobToDataUrl(await prepPhoto(item.file));
+      try {
+        const reply = await postReadSheet(photoBody(exam, [page]));
+        return { ...makeReview(exam, reply, item), source: 'claude' };
+      } catch (err) {
+        if (err instanceof ReadApiError) {
+          throw Object.assign(new Error(err.message), { code: err.canRetry ? 'later' : 'sheet' });
+        }
+        throw err;
+      }
+    },
+    [exam]
+  );
+
   const readWithClaude = useCallback(
     async (item: PhotoQueueItem): Promise<ReviewDraft> => {
       if (!sampleService) throw new Error('No reader');
@@ -196,11 +267,23 @@ export function CheckTab({
               setReview((curr) =>
                 curr && curr.qid === hostId ? mergeScanPage(exam, curr, scan) : curr
               );
+              if (host.review.resultId) queueBoxes(host.review.resultId, scan.page, scan.crops, false);
               URL.revokeObjectURL(nextItem.url);
               showToast(`Page ${scan.page + 1} added to ${host.review.name || 'the paper'}`);
               continue;
             }
             parsedReview = reviewFromScan(exam, scan, nextItem);
+            if (canReadWritten) {
+              parsedReview.resultId = newId('r');
+              queueBoxes(parsedReview.resultId, scan.page, scan.crops, !parsedReview.name);
+            }
+          } else if (
+            !sampleService &&
+            canReadWritten &&
+            (scan.reason === 'no-corners' || scan.reason === 'no-code')
+          ) {
+            // Not a Tsek sheet: Claude reads the whole paper.
+            parsedReview = await readPaperOnServer(nextItem);
           } else if (
             sampleService &&
             (scan.reason === 'no-corners' || scan.reason === 'no-code')
@@ -218,7 +301,9 @@ export function CheckTab({
         } catch (err: unknown) {
           const e = err as { code?: string; message?: string };
           const msg =
-            e?.code === 'rate_limited'
+            e?.code === 'later'
+              ? e.message || 'Couldn’t reach Tsek’s server. Retry when online.'
+              : e?.code === 'rate_limited'
               ? 'Claude is busy. Wait a minute, then retry.'
               : e?.code === 'not_granted'
                 ? 'Claude access was not allowed'
@@ -239,7 +324,30 @@ export function CheckTab({
     } finally {
       pumpingRef.current = false;
     }
-  }, [exam, sampleService, readWithClaude, showToast]);
+  }, [exam, sampleService, readWithClaude, showToast, canReadWritten, queueBoxes, readPaperOnServer]);
+
+  // Written answers that came in while this paper is open: fill the rows still blank.
+  const appliedJobsRef = useRef(new Set<string>());
+  const reviewJobs = review?.resultId ? writtenJobs.filter((j) => j.resultId === review.resultId) : [];
+  useEffect(() => {
+    if (!review?.resultId) return;
+    let next = review;
+    for (const j of writtenJobs) {
+      if (j.resultId !== review.resultId || j.status !== 'done' || !j.reply) continue;
+      if (appliedJobsRef.current.has(j.id)) continue;
+      appliedJobsRef.current.add(j.id);
+      const applied = applyWrittenAnswers(exam, next.rows, j.reply, j.indexes);
+      const name = !next.name.trim() && j.reply.name ? j.reply.name : next.name;
+      const section = !next.section.trim() && j.reply.section ? j.reply.section : next.section;
+      if (applied.changed || name !== next.name || section !== next.section) {
+        next = { ...next, rows: applied.rows, name, section };
+      }
+    }
+    if (next !== review) {
+      setReview(next);
+      setQueue((prev) => prev.map((x) => (x.id === next.qid ? { ...x, review: next } : x)));
+    }
+  }, [writtenJobs, review, exam]);
 
   const addFiles = useCallback(
     (files: FileList | File[] | null) => {
@@ -362,7 +470,7 @@ export function CheckTab({
   const handleSaveReview = () => {
     if (!review) return;
     const res: ExamResult = {
-      id: review.rid || newId('r'),
+      id: review.rid || review.resultId || newId('r'),
       examId: exam.id,
       name: review.name.trim() || 'Unnamed student',
       section: (review.section || '').trim(),
@@ -457,7 +565,7 @@ export function CheckTab({
           <p className="soft">
             Print answer sheets from the Key tab. Snap each paper flat, with all 4 black corners
             in view. Tsek reads the shaded bubbles right on this device, even offline
-            {sampleService ? ', and Claude reads written answers and other paper' : ''}. Nothing
+            {sampleService || canReadWritten ? ', and Claude reads written answers and other paper' : ''}. Nothing
             saves until you say so.
           </p>
           <div className="adds" style={{ justifyContent: 'center' }}>
@@ -615,9 +723,18 @@ export function CheckTab({
               </p>
             )}
 
+            {(() => {
+              const note = writtenNote(reviewJobs);
+              return note ? (
+                <p className="small" role="status">
+                  <Chip tone={note.tone}>{note.text}</Chip>
+                </p>
+              ) : null;
+            })()}
+
             <p className="small">
               Tap a mark to flip it. Fix an answer and it re-marks itself.
-              {review.source === 'sheet' && Object.keys(review.crops?.items || {}).length > 0
+              {review.source === 'sheet' && Object.keys(review.crops?.items || {}).length > 0 && !reviewJobs.length
                 ? ' Type the written answers from the pictures.'
                 : ''}
             </p>
