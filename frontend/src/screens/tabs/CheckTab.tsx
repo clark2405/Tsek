@@ -8,6 +8,7 @@ import { PenRing } from '../../components/PenMarks';
 import { Reveal } from '../../components/Reveal';
 import { triggerConfetti, useToast } from '../../components/Toast';
 import {
+  acceptIntoKey,
   auto,
   buildSheetPrompt,
   enumKeys,
@@ -98,7 +99,16 @@ export function CheckTab({
   onGoToKey: () => void;
   onGoToResults: () => void;
 }) {
-  const { sampleService, saveResult, deleteResult, canReadWritten, writtenJobs, queueWritten } = useStore();
+  const {
+    sampleService,
+    saveResult,
+    deleteResult,
+    canReadWritten,
+    writtenJobs,
+    queueWritten,
+    updateExam,
+    getExamResults,
+  } = useStore();
   const { showToast } = useToast();
 
   const [queue, setQueue] = useState<PhotoQueueItem[]>([]);
@@ -446,6 +456,37 @@ export function CheckTab({
       over: true,
       flag: '',
     });
+  };
+
+  /** Count this paper's close answer. */
+  const countNear = (index: number) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const r = review.rows[index];
+    const s = auto(it, r.ans, true, r, { acceptNear: true });
+    updateRow(index, { earned: s.earned, over: true, flag: '' });
+  };
+
+  /** Add this close answer to the key, so it counts on every paper. */
+  const acceptForEveryone = (index: number) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const r = review.rows[index];
+    const key = acceptIntoKey(it, r.ans);
+    if (key === it.key) return countNear(index);
+    const nextItem = { ...it, key };
+    const saved = getExamResults(exam.id).length;
+    updateExam(
+      { ...exam, items: exam.items.map((x, j) => (j === index ? nextItem : x)) },
+      saved > 0
+    );
+    const s = auto(nextItem, r.ans, exam.lenient, r);
+    updateRow(index, { earned: s.earned, flag: s.flag, over: false });
+    showToast(
+      saved
+        ? `Added to the key for item ${index + 1}. ${saved} saved paper${saved > 1 ? 's' : ''} re-marked.`
+        : `Added to the key for item ${index + 1}.`
+    );
   };
 
   const editStudentAnswer = (index: number, ans: string) => {
@@ -827,14 +868,35 @@ export function CheckTab({
                         <>
                           {' '}
                           · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>{' '}
-                          <button
-                            type="button"
-                            className="okBtn press"
-                            aria-label={`Item ${i + 1} looks right`}
-                            onClick={() => updateRow(i, { flag: '' })}
-                          >
-                            Looks right
-                          </button>
+                          {r.flag === 'near' ? (
+                            <>
+                              <button
+                                type="button"
+                                className="okBtn press"
+                                aria-label={`Count item ${i + 1} on this paper`}
+                                onClick={() => countNear(i)}
+                              >
+                                Count it
+                              </button>{' '}
+                              <button
+                                type="button"
+                                className="okBtn press"
+                                aria-label={`Accept this answer to item ${i + 1} on every paper`}
+                                onClick={() => acceptForEveryone(i)}
+                              >
+                                Accept for everyone
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="okBtn press"
+                              aria-label={`Item ${i + 1} looks right`}
+                              onClick={() => updateRow(i, { flag: '' })}
+                            >
+                              Looks right
+                            </button>
+                          )}
                         </>
                       ) : null}
                     </span>

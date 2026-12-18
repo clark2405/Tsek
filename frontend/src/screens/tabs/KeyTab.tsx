@@ -246,9 +246,11 @@ export function KeyTab({
         <label className="switch">
           <span>
             <span className="h3" style={{ display: 'block', fontSize: 16 }}>
-              Forgive small typos
+              Ask about close spellings
             </span>
-            <span className="small">Close spellings count, and get flagged for you</span>
+            <span className="small">
+              Typos and spelling variants (k/c, o/u, kuwento/kwento) wait for you to count them
+            </span>
           </span>
           <input
             type="checkbox"

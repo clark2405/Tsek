@@ -156,7 +156,14 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
   ];
   const max = examMax(ex);
 
-  const results: ExamResult[] = names.map((nm) => {
+  // A few close spellings, for the teacher to count or accept.
+  const typos: Record<string, string> = {
+    photosynthesis: 'photosintesis',
+    chlorophyll: 'chlorophyl',
+    stomata: 'stomatta',
+  };
+
+  const results: ExamResult[] = names.map((nm, k) => {
     const ab = 0.35 + rnd() * 0.6;
     const rows = ex.items.map((it, i) => {
       // Stronger students get more right on every item, as in a real class, so
@@ -170,6 +177,7 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
         ans = ok ? it.key : it.key === 'T' ? 'F' : 'T';
       } else if (it.type === 'id') {
         ans = ok ? it.key.split('|')[0] : ['', 'leaf', 'roots', 'sunlight'][Math.floor(rnd() * 4)];
+        if (ok && k % 5 === 1) ans = typos[ans] ?? ans;
       } else if (it.type === 'enum') {
         ans = enumKeys(it)
           .slice(0, ok ? 3 : 1 + Math.floor(rnd() * 2))

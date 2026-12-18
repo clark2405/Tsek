@@ -30,7 +30,7 @@ export const TSHORT: Record<ItemType, string> = {
 
 export const FLAG_LABELS: Record<Exclude<FlagType, ''>, string> = {
   unclear: 'Hard to read',
-  near: 'Close spelling',
+  near: 'Close: count it?',
   multi: 'Two answers marked',
   ai: 'Claude’s suggestion',
 };
@@ -115,11 +115,75 @@ export function close(key: string, ans: string): boolean {
   return key.length >= 5 && lev(key, ans) <= (key.length >= 9 ? 2 : 1);
 }
 
+/** No spaces, so "mag-aaral" is "magaaral" and "carbon dioxide" is "carbondioxide". */
+export function squash(s: unknown): string {
+  return norm(s).replace(/ /g, '');
+}
+
+/** The same answer, give or take spaces and hyphens. */
+export function same(key: string, ans: string): boolean {
+  return key === ans || key.replace(/ /g, '') === ans.replace(/ /g, '');
+}
+
+const CONS = 'bcdfghjklmnpqrstvwxyz';
+
+/**
+ * Folds the spellings Filipino words and loanwords swing between, so they
+ * can be offered to the teacher as close: c/k, f/p, v/b, z/s, ch/ts, ll/ly,
+ * kuwento/kwento, Diyos/Dios, o/u, e/i and doubled letters.
+ */
+export function variant(s: unknown): string {
+  let v = squash(s)
+    .replace(/ch/g, 'ts')
+    .replace(/ll/g, 'ly')
+    .replace(/qu/g, 'k')
+    .replace(/[cq]/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/f/g, 'p')
+    .replace(/v/g, 'b')
+    .replace(/z/g, 's')
+    .replace(/uw/g, 'w')
+    .replace(/iy/g, 'y');
+  let out = '';
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i]!;
+    const next = v[i + 1];
+    if (CONS.includes(c) && (next === 'u' || next === 'i') && 'aeiou'.includes(v[i + 2] ?? '-')) {
+      out += c + (next === 'u' ? 'w' : 'y');
+      i++;
+    } else {
+      out += c;
+    }
+  }
+  v = out.replace(/o/g, 'u').replace(/e/g, 'i');
+  out = '';
+  for (const c of v) if (c !== out[out.length - 1]) out += c;
+  return out;
+}
+
+/** Close enough to ask the teacher about: a small typo or a spelling variant. */
+export function nearly(key: string, ans: string): boolean {
+  if (close(key, ans)) return true;
+  const vk = variant(key);
+  const va = variant(ans);
+  return (vk.length >= 3 && vk === va) || close(vk, va);
+}
+
+/** Each enumeration key with its alternates: "petal|petals" accepts either. */
+function enumAlts(it: Pick<ExamItem, 'key'>): string[][] {
+  return enumKeys(it).map((k) => k.split('|').map(norm).filter(Boolean));
+}
+
+/**
+ * Marks one answer. A close answer (see `nearly`) earns nothing and is
+ * flagged 'near' for the teacher to count; with `acceptNear` it counts.
+ */
 export function auto(
   it: ExamItem,
   ans: unknown,
   lenient: boolean,
-  prev?: Pick<ResultRow, 'ai'> | null
+  prev?: Pick<ResultRow, 'ai'> | null,
+  opts: { acceptNear?: boolean } = {}
 ): { earned: number; flag: FlagType } {
   const m = itemMax(it);
   if (it.type === 'essay') {
@@ -130,7 +194,7 @@ export function auto(
     };
   }
   if (it.type === 'enum') {
-    const keys = enumKeys(it).map(norm);
+    const keys = enumAlts(it);
     const given = String(ans || '')
       .split(/\n|,|;/)
       .map(norm)
@@ -139,10 +203,13 @@ export function auto(
     let hit = 0;
     let near = false;
     for (const g of given) {
-      let j = keys.findIndex((k, idx) => !used.has(idx) && k === g);
+      let j = keys.findIndex((alts, idx) => !used.has(idx) && alts.some((k) => same(k, g)));
       if (j < 0 && lenient) {
-        j = keys.findIndex((k, idx) => !used.has(idx) && close(k, g));
-        if (j >= 0) near = true;
+        const n = keys.findIndex((alts, idx) => !used.has(idx) && alts.some((k) => nearly(k, g)));
+        if (n >= 0) {
+          near = true;
+          if (opts.acceptNear) j = n;
+        }
       }
       if (j >= 0) {
         used.add(j);
@@ -172,11 +239,44 @@ export function auto(
     .split('|')
     .map(norm)
     .filter(Boolean);
-  if (alts.includes(a)) return { earned: m, flag: '' };
-  if (lenient && alts.some((k) => close(k, a))) {
-    return { earned: m, flag: 'near' };
+  if (alts.some((k) => same(k, a))) return { earned: m, flag: '' };
+  if (lenient && alts.some((k) => nearly(k, a))) {
+    return { earned: opts.acceptNear ? m : 0, flag: 'near' };
   }
   return { earned: 0, flag: '' };
+}
+
+/**
+ * The key with this student's close answers added as alternates, so the
+ * same answer counts on every paper ("Accept for everyone").
+ */
+export function acceptIntoKey(it: ExamItem, ans: string): string {
+  if (it.type === 'id') {
+    const a = ans.trim();
+    const alts = String(it.key || '').split('|').map(norm);
+    return a && !alts.some((k) => same(k, norm(a))) ? `${it.key}|${a}` : it.key;
+  }
+  if (it.type !== 'enum') return it.key;
+  const entries = enumKeys(it);
+  const keys = enumAlts(it);
+  const used = new Set<number>();
+  const given = String(ans || '')
+    .split(/\n|,|;/)
+    .map((g) => g.trim())
+    .filter(Boolean);
+  const nearOnes: string[] = [];
+  for (const g of given) {
+    const j = keys.findIndex((alts, idx) => !used.has(idx) && alts.some((k) => same(k, norm(g))));
+    if (j >= 0) used.add(j);
+    else nearOnes.push(g);
+  }
+  for (const g of nearOnes) {
+    const j = keys.findIndex((alts, idx) => !used.has(idx) && alts.some((k) => nearly(k, norm(g))));
+    if (j < 0) continue;
+    used.add(j);
+    entries[j] = `${entries[j]}|${g}`;
+  }
+  return entries.join('\n');
 }
 
 export function rescoreResult(ex: Exam, result: ExamResult): ExamResult {
