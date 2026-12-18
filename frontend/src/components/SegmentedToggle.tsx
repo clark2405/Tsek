@@ -8,6 +8,7 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
   small = false,
+  bubbles = false,
   ariaLabel,
   className = '',
 }: {
@@ -15,6 +16,8 @@ export function SegmentedToggle<T extends string>({
   value: T;
   onChange: (next: T) => void;
   small?: boolean;
+  /** Mark each tab with an answer bubble, shaded on the open tab. */
+  bubbles?: boolean;
   ariaLabel?: string;
   className?: string;
 }) {
@@ -25,7 +28,7 @@ export function SegmentedToggle<T extends string>({
 
   return (
     <div
-      className={`seg${small ? ' sm' : ''} ${className}`.trim()}
+      className={`seg${small ? ' sm' : ''}${bubbles ? ' bubbles' : ''} ${className}`.trim()}
       role="tablist"
       aria-label={ariaLabel}
       style={{ '--n': options.length, '--at': activeIndex } as React.CSSProperties}
@@ -40,6 +43,7 @@ export function SegmentedToggle<T extends string>({
           aria-selected={opt.value === value}
           onClick={() => onChange(opt.value)}
         >
+          {bubbles && <span className="segBub" aria-hidden="true" />}
           {opt.label}
         </button>
       ))}

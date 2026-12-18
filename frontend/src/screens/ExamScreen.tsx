@@ -64,6 +64,7 @@ export function ExamScreen({
       <Reveal index={2} className="examTabsWrap">
         <SegmentedToggle<ExamTabName>
           ariaLabel="Exam sections"
+          bubbles
           value={tab}
           onChange={setTab}
           options={[

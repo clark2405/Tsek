@@ -1,5 +1,5 @@
 import { auto, blankItem, enumKeys, examMax, LET, newId } from './scoring';
-import type { Exam, ExamResult } from './types';
+import type { CognitiveLevel, Exam, ExamResult } from './types';
 
 export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
   let seed = 7;
@@ -12,6 +12,8 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
     section: '6 - Sampaguita',
     lenient: true,
     hasQuestions: true,
+    quarter: 2,
+    component: 'ww',
     at: now,
     items: [],
   };
@@ -102,6 +104,36 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
     rubric: '2 pts: plants make food/oxygen; 2 pts: a clear example; 1 pt: clear writing',
   });
 
+  // Made-up competencies and levels, so the DepEd reports have something to show.
+  const FOOD = 'Describe how plants make food';
+  const PARTS = 'Describe the parts of a plant and what they do';
+  const FLOWER = 'Describe the parts of a flower and how plants reproduce';
+  const tags: Array<[string, CognitiveLevel]> = [
+    [PARTS, 'remember'],
+    [FOOD, 'remember'],
+    [FOOD, 'remember'],
+    [PARTS, 'understand'],
+    [FOOD, 'understand'],
+    [FLOWER, 'remember'],
+    [FOOD, 'understand'],
+    [FLOWER, 'understand'],
+    [PARTS, 'understand'],
+    [FOOD, 'remember'],
+    [FOOD, 'understand'],
+    [PARTS, 'understand'],
+    [FLOWER, 'remember'],
+    [FLOWER, 'apply'],
+    [PARTS, 'apply'],
+    [FOOD, 'remember'],
+    [FOOD, 'remember'],
+    [PARTS, 'remember'],
+    [FLOWER, 'remember'],
+    [FOOD, 'evaluate'],
+  ];
+  ex.items = ex.items.map((it, i) =>
+    tags[i] ? { ...it, competency: tags[i]![0], level: tags[i]![1] } : it
+  );
+
   const names = [
     'Andrea Santos',
     'Miguel Reyes',
@@ -124,7 +156,14 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
   ];
   const max = examMax(ex);
 
-  const results: ExamResult[] = names.map((nm) => {
+  // A few close spellings, for the teacher to count or accept.
+  const typos: Record<string, string> = {
+    photosynthesis: 'photosintesis',
+    chlorophyll: 'chlorophyl',
+    stomata: 'stomatta',
+  };
+
+  const results: ExamResult[] = names.map((nm, k) => {
     const ab = 0.35 + rnd() * 0.6;
     const rows = ex.items.map((it, i) => {
       // Stronger students get more right on every item, as in a real class, so
@@ -138,6 +177,7 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
         ans = ok ? it.key : it.key === 'T' ? 'F' : 'T';
       } else if (it.type === 'id') {
         ans = ok ? it.key.split('|')[0] : ['', 'leaf', 'roots', 'sunlight'][Math.floor(rnd() * 4)];
+        if (ok && k % 5 === 1) ans = typos[ans] ?? ans;
       } else if (it.type === 'enum') {
         ans = enumKeys(it)
           .slice(0, ok ? 3 : 1 + Math.floor(rnd() * 2))

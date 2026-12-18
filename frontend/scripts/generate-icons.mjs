@@ -115,15 +115,10 @@ function blendOver(dstR, dstG, dstB, dstA, srcR, srcG, srcB, srcA) {
 }
 
 function sampleMark(u, v, { fullBleed }) {
-  // Base coral gradient: (6, 4) #FF7256 -> (58, 62) #F0472B
-  const gx = 52;
-  const gy = 58;
-  let gt = ((u - 6) * gx + (v - 4) * gy) / (gx * gx + gy * gy);
-  if (gt < 0) gt = 0;
-  if (gt > 1) gt = 1;
-  const bgR = 255 + (240 - 255) * gt;
-  const bgG = 114 + (71 - 114) * gt;
-  const bgB = 86 + (43 - 86) * gt;
+  // Tinta ink tile: #12142B
+  const bgR = 18;
+  const bgG = 20;
+  const bgB = 43;
 
   let r = bgR;
   let g = bgG;
@@ -134,28 +129,23 @@ function sampleMark(u, v, { fullBleed }) {
     const tileDist = sdRoundedBox(u, v, 32, 32, 30, 30, 16);
     if (tileDist > 0.25) return [0, 0, 0, 0];
 
-    // Subtle inner rim highlight
-    const rimDist = Math.abs(sdRoundedBox(u, v, 32, 32, 29.25, 29.25, 15.25));
-    if (rimDist <= 0.75) {
-      [r, g, b, a] = blendOver(r, g, b, a, 255, 255, 255, 0.22);
-    }
   }
 
-  // Top-left registration fiducial: x=[11.5, 19], y=[11.5, 19], rx=2.2
-  if (sdRoundedBox(u, v, 15.25, 15.25, 3.75, 3.75, 2.2) <= 0) {
-    [r, g, b, a] = blendOver(r, g, b, a, 255, 251, 245, 0.92);
+  // Top-left corner square, as on the printed sheet: x=[11.5, 19], y=[11.5, 19], paper #F6F5F0
+  if (u >= 11.5 && u <= 19 && v >= 11.5 && v <= 19) {
+    [r, g, b, a] = blendOver(r, g, b, a, 246, 245, 240, 1.0);
   }
 
   // Open OMR bubble arc (strokeWidth = 3.6 -> half-width 1.8)
   if (distToArc(u, v) <= 1.8) {
-    [r, g, b, a] = blendOver(r, g, b, a, 255, 251, 245, 0.34);
+    [r, g, b, a] = blendOver(r, g, b, a, 246, 245, 240, 0.5);
   }
 
-  // Breakout check (strokeWidth = 5.4 -> half-width 2.7)
+  // Breakout check in highlighter #E4FF3C (strokeWidth = 5.4 -> half-width 2.7)
   const d1 = distToSegment(u, v, 23.2, 34.8, 29.6, 41.2);
   const d2 = distToSegment(u, v, 29.6, 41.2, 51.2, 17.5);
   if (Math.min(d1, d2) <= 2.7) {
-    [r, g, b, a] = blendOver(r, g, b, a, 255, 251, 245, 1.0);
+    [r, g, b, a] = blendOver(r, g, b, a, 228, 255, 60, 1.0);
   }
 
   return [r, g, b, a];

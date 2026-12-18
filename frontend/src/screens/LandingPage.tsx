@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { TsekLogo, TsekWordmark } from '../components/Brand';
-import { Button } from '../components/Button';
-import { Chip } from '../components/Chip';
-import { Icon } from '../components/Icon';
+import { TsekWordmark } from '../components/Brand';
+import { PenCheck, PenCross, PenRing } from '../components/PenMarks';
 import { Reveal, useNavAnim } from '../components/Reveal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
@@ -11,14 +9,37 @@ import { useAuth } from '../lib/auth';
 import { HANDWRITING_READING_LIVE } from '../lib/features';
 import { useStore } from '../lib/storage';
 
-const DESK_TABS = [
-  { id: 'key', num: '01', label: 'Key', chip: '20 items · 26 pts', foot: 'Paste BCADB ACDBA or write questions & choices.' },
-  { id: 'sheet', num: '02', label: 'Print', chip: 'A4 Sheet + Test', foot: 'Print the questionnaire, the bubble sheet, or both.' },
-  { id: 'scan', num: '03', label: 'Scan', chip: 'Teacher confirms', foot: 'Tap any mark to flip it. Nothing saves unconfirmed.' },
-  { id: 'mps', num: '04', label: 'MPS', chip: 'DepEd mastery', foot: 'Instant DepEd mastery band & 1-tap Excel export.' },
+/** The sample paper on the hero: which bubble is shaded, and the key. */
+const HERO_ROWS = [
+  { shaded: 1, key: 1 },
+  { shaded: 2, key: 2 },
+  { shaded: 0, key: 3 },
+  { shaded: 3, key: 3 },
 ] as const;
 
-type DeskTabId = (typeof DESK_TABS)[number]['id'];
+/** Items 5–40 of the sample paper, already marked: 35 right. */
+const HERO_REST = 35;
+const HERO_TOTAL = 40;
+
+const QUESTION_TYPES = [
+  'multiple choice',
+  'true or false',
+  'identification',
+  'enumeration',
+  'essays with a rubric',
+  'MPS',
+  'item analysis',
+];
+
+function Bubbles({ count, filled, size = 'lg' }: { count: number; filled: number; size?: 'lg' | 'sm' }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, b) => (
+        <span key={b} className={`bub ${size}${b === filled ? ' on' : ''}`} />
+      ))}
+    </>
+  );
+}
 
 export function LandingPage() {
   const { status, isPreviewAuth } = useAuth();
@@ -27,53 +48,15 @@ export function LandingPage() {
   const navigate = useNavigate();
   const navAnim = useNavAnim('landing');
 
-  const [tab, setTab] = useState<DeskTabId>('key');
-  const [printView, setPrintView] = useState<'sheet' | 'questionnaire'>('questionnaire');
-  const [paused, setPaused] = useState(false);
-  const [heroKeys, setHeroKeys] = useState<string[]>(['B', 'C', 'A', 'D']);
-  const [scanMarks, setScanMarks] = useState<boolean[]>([true, true, false, true]);
-  const rootRef = useRef<HTMLDivElement>(null);
+  // Marks on the hero sheet. A teacher can flip any of them, like in the app.
+  const [marks, setMarks] = useState<boolean[]>(() =>
+    HERO_ROWS.map((row) => row.shaded === row.key)
+  );
+  // Marks draw one after another on load; a mark the visitor flips draws at once.
+  const [touched, setTouched] = useState<boolean[]>(() => HERO_ROWS.map(() => false));
+  const heroScore = HERO_REST + marks.filter(Boolean).length;
 
-  useEffect(() => {
-    if (paused || typeof window === 'undefined') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => {
-      setTab((prev) => {
-        const idx = DESK_TABS.findIndex((t) => t.id === prev);
-        return DESK_TABS[(idx + 1) % DESK_TABS.length].id;
-      });
-    }, 4200);
-    return () => window.clearInterval(id);
-  }, [paused]);
-
-  // Modern Web Guidance scroll-entry-exit-effects fallback for browsers without CSS view()
-  useEffect(() => {
-    if (typeof window === 'undefined' || !rootRef.current) return;
-    const supportsViewTimeline =
-      typeof CSS !== 'undefined' &&
-      typeof CSS.supports === 'function' &&
-      CSS.supports('(animation-timeline: view()) and (animation-range: entry)');
-    const noReducedMotion = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
-
-    if (supportsViewTimeline || !noReducedMotion || typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-
-    const targets = rootRef.current.querySelectorAll<HTMLElement>('.scrollReveal');
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const el = entry.target as HTMLElement;
-          const ratio = Math.min(1, entry.intersectionRatio * 2.2);
-          el.style.opacity = String(0.25 + ratio * 0.75);
-          el.style.transform = `translateY(${Math.round((1 - ratio) * 18)}px)`;
-        }
-      },
-      { threshold: [0, 0.15, 0.35, 0.6, 1] }
-    );
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
+  const startTo = status === 'authenticated' ? '/app' : '/login';
 
   const handleTryGuest = () => {
     const { exam } = addSampleExam();
@@ -82,380 +65,128 @@ export function LandingPage() {
     window.scrollTo(0, 0);
   };
 
-  const activeMeta = DESK_TABS.find((t) => t.id === tab) ?? DESK_TABS[0];
-  const scanScore = 22 + scanMarks.filter(Boolean).length;
-
   return (
-    <div ref={rootRef} className={`landingShell${navAnim ? ' anim' : ''}`}>
-      <header className="topNav rv" style={{ '--i': 0 } as React.CSSProperties}>
-        <Link to="/" className="brandMark">
-          <TsekLogo markSize={34} wordmarkHeight={21} />
+    <div className={`landing${navAnim ? ' anim' : ''}`}>
+      <header className="lnNav">
+        <Link to="/" className="brandMark" aria-label="Tsek home">
+          <TsekWordmark height={23} />
         </Link>
-        <nav className="navLinks" aria-label="Primary">
-          <a href="#how-it-works" className="navLink hideMobile">
-            Workflow
+        <nav className="lnLinks" aria-label="Primary">
+          <a href="#how" className="hideMobile">
+            How it works
           </a>
-          <a href="#mastery" className="navLink hideMobile">
-            Mastery
+          <a href="#deped" className="hideMobile">
+            DepEd reports
           </a>
-          <a href="#faq" className="navLink hideMobile">
+          <a href="#faq" className="hideMobile">
             FAQ
           </a>
           <ThemeToggle />
-          <Link to={status === 'authenticated' ? '/app' : '/login'} className="navLink">
-            {status === 'authenticated' ? 'Open app' : 'Sign in'}
-          </Link>
-          <Link
-            to={status === 'authenticated' ? '/app' : '/login'}
-            className="btn pill press hideMobile"
-          >
-            Start checking free
+          <Link to={startTo}>{status === 'authenticated' ? 'Open app' : 'Sign in'}</Link>
+          <Link to={startTo} className="btn ink sm press hideMobile">
+            Start free
           </Link>
         </nav>
       </header>
 
       <main>
-        {/* Full-viewport asymmetric Hero */}
-        <section className="heroSection">
-          <div className="heroCopy">
+        <section className="lnHero" id="top">
+          <div className="lnHeroCopy">
             <Reveal as="p" index={0} className="over">
-              Print + Snap + Tsek
+              Free · For Filipino teachers · Works with no signal
             </Reveal>
-            <Reveal index={1} clip>
-              <h1 className="heroTitle">Paper exams, checked in one snap.</h1>
+            <Reveal index={1}>
+              <h1 className="heroTitle">
+                Snap the papers.{' '}
+                <span className="hl">
+                  Tsek<span className="tick">✓</span>
+                </span>{' '}
+                does the checking.
+              </h1>
             </Reveal>
             <Reveal as="p" index={2} className="heroLead">
-              Print the test &amp; answer sheet. Snap the stack. Confirm every score.
+              Print the Tsek sheet, photograph each paper, and the score is on your phone in under a
+              second. You confirm anything unclear before it's saved.
             </Reveal>
             <Reveal index={3} className="heroCtas">
-              <Link to={status === 'authenticated' ? '/app' : '/login'} className="btn pri press">
+              <Link to={startTo} className="btn pri lg press">
                 Start checking free
-                <Icon name="chevronRight" size={18} strokeWidth={2.6} />
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" className="ctaTick">
+                  <path d="M4 13 L10 19 L21 5" />
+                </svg>
               </Link>
-              <Button variant="ghost" onClick={handleTryGuest}>
-                Try sample class
-              </Button>
+              <button type="button" className="btn line lg press" onClick={handleTryGuest}>
+                Try a sample exam
+              </button>
             </Reveal>
             {!HANDWRITING_READING_LIVE && (
               <Reveal as="p" index={4} className="small comingSoon">
-                <Chip>Coming soon</Chip>
-                <span>
-                  Reading handwriting. Tsek reads shaded bubbles now; you type the written answers.
-                </span>
+                Tsek reads shaded bubbles. Reading handwriting is coming; for now you type the written
+                answers.
               </Reveal>
             )}
           </div>
 
-          {/* Interactive 4-stage Desk */}
-          <Reveal index={4} className="deskStage">
-            <div
-              onMouseEnter={() => setPaused(true)}
-              onMouseLeave={() => setPaused(false)}
-              onFocus={() => setPaused(true)}
-              style={{ display: 'grid', gap: 16 }}
-            >
-              <div className="deskRail">
-                <div className="deskTabs" role="tablist" aria-label="Core Tsek workflow">
-                  {DESK_TABS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === item.id}
-                      className={`deskTabBtn press${tab === item.id ? ' on' : ''}`}
-                      onClick={() => {
-                        setPaused(true);
-                        setTab(item.id);
-                      }}
-                    >
-                      <span className="deskTabNum">{item.num}</span>
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <Chip tone={tab === 'scan' ? 'warn' : 'mint'}>{activeMeta.chip}</Chip>
+          <Reveal index={3} className="heroSheetWrap">
+            <div className="heroSheetBack" aria-hidden="true" />
+            <div className="heroSheet" aria-label="A sample Tsek sheet, checked. Tap a mark to flip it." role="group">
+              <span className="fid tl" aria-hidden="true" />
+              <span className="fid tr" aria-hidden="true" />
+              <span className="fid bl" aria-hidden="true" />
+              <span className="fid br" aria-hidden="true" />
+              <span className="scanLine" aria-hidden="true" />
+
+              <div className="sheetHead">
+                <span className="mono">SCIENCE 7 · LONG TEST</span>
+                <span className="hand">Ana Dizon</span>
               </div>
 
-              <div className="deskCanvas" role="tabpanel" aria-label={activeMeta.label}>
-                {tab === 'key' && (
-                  <div style={{ display: 'grid', gap: 14 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 12,
-                      }}
-                    >
-                      <strong style={{ fontSize: 18 }}>Science 6 · Plants Quiz</strong>
-                      <span className="small">Tap bubbles to edit key</span>
+              <div className="sheetRows">
+                {HERO_ROWS.map((row, i) => {
+                  const ok = marks[i];
+                  return (
+                    <div className="sheetRow" key={i}>
+                      <span className="mono">{i + 1}</span>
+                      <Bubbles count={4} filled={row.shaded} />
+                      <button
+                        type="button"
+                        className="markBtn press"
+                        aria-label={`Sample item ${i + 1}: ${ok ? 'right' : 'wrong'}. Tap to flip.`}
+                        onClick={() => {
+                          setMarks((prev) => prev.map((m, k) => (k === i ? !m : m)));
+                          setTouched((prev) => prev.map((t, k) => t || k === i));
+                        }}
+                      >
+                        {ok ? (
+                          <PenCheck delay={touched[i] ? 0 : 0.3 * i} />
+                        ) : (
+                          <PenCross delay={touched[i] ? 0 : 0.3 * i} />
+                        )}
+                      </button>
                     </div>
-                    <div style={{ display: 'grid', gap: 10 }}>
-                      {heroKeys.map((chosen, rowIdx) => (
-                        <div
-                          key={rowIdx}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            background: 'var(--surface)',
-                            padding: '8px 12px',
-                            borderRadius: 16,
-                            border: '1px solid var(--line)',
-                          }}
-                        >
-                          <span className="num">{rowIdx + 1}</span>
-                          <div className="letters">
-                            {['A', 'B', 'C', 'D'].map((letter) => (
-                              <button
-                                key={letter}
-                                type="button"
-                                className={`lt press${chosen === letter ? ' on' : ''}`}
-                                style={{ width: 34, height: 34, fontSize: 13 }}
-                                aria-label={`Sample key item ${rowIdx + 1} ${letter}`}
-                                onClick={() => {
-                                  setPaused(true);
-                                  setHeroKeys((prev) =>
-                                    prev.map((k, i) => (i === rowIdx ? letter : k))
-                                  );
-                                }}
-                              >
-                                {letter}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="adds">
-                      <Chip>5 · Tama</Chip>
-                      <Chip tone="mint">6 · stomata | stoma</Chip>
-                      <Chip tone="grave">Lenient spelling ON</Chip>
-                    </div>
-                  </div>
-                )}
+                  );
+                })}
+                <div className="sheetRow">
+                  <span className="mono">5</span>
+                  <span className="bub lg on" />
+                  <span className="bub lg faint" />
+                  <span className="bub lg" />
+                  <span className="bub lg" />
+                  <span className="lookAgain">Look again</span>
+                </div>
+              </div>
 
-                {tab === 'sheet' && (
-                  <div style={{ display: 'grid', gap: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="small">Print mode</span>
-                      <div className="seg sm" role="tablist" aria-label="Printable document type" style={{ '--n': 2, '--at': printView === 'questionnaire' ? 1 : 0 } as React.CSSProperties}>
-                        <span className="ind" aria-hidden="true" />
-                        <button
-                          type="button"
-                          role="tab"
-                          className="press"
-                          aria-selected={printView === 'sheet'}
-                          onClick={() => {
-                            setPaused(true);
-                            setPrintView('sheet');
-                          }}
-                        >
-                          Answer sheet
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          className="press"
-                          aria-selected={printView === 'questionnaire'}
-                          onClick={() => {
-                            setPaused(true);
-                            setPrintView('questionnaire');
-                          }}
-                        >
-                          Questionnaire
-                        </button>
-                      </div>
-                    </div>
+              <div className="sheetWritten">
+                <span className="mono">6. WHAT DO PLANTS NEED TO MAKE FOOD?</span>
+                <span className="hand">sunlight, water, carbon dioxide</span>
+              </div>
 
-                    {printView === 'sheet' ? (
-                      <div className="paperSheet" aria-label="Printable A4 sheet preview">
-                        <div className="paperHead">
-                          <span>Science 6 · 6 - Sampaguita</span>
-                          <span>Code A4F29C</span>
-                        </div>
-                        <div className="paperMetaGrid">
-                          <span>Name: _______________________</span>
-                          <span>Score: ____ / 26</span>
-                          <span>Section: 6 - Sampaguita</span>
-                          <span>Date: Dec 15</span>
-                        </div>
-                        <div className="paperBubbleGrid">
-                          {[1, 2, 3, 4, 5, 6].map((n) => (
-                            <div className="paperItemRow" key={n}>
-                              <span style={{ minWidth: 18 }}>{n}.</span>
-                              {['A', 'B', 'C', 'D'].map((l, idx) => (
-                                <span
-                                  key={l}
-                                  className={`paperBubble${(n + idx) % 4 === 1 ? ' filled' : ''}`}
-                                >
-                                  {l}
-                                </span>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                        <div
-                          style={{
-                            borderTop: '1px dashed #C7BBA8',
-                            paddingTop: 8,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: '#6B6157',
-                          }}
-                        >
-                          <span>7. ___________________________</span>
-                          <span>20 items · A4</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="paperSheet" aria-label="Printable A4 questionnaire preview">
-                        <div className="paperHead">
-                          <span>Science 6 · Plants Quiz</span>
-                          <span>Code A4F29C</span>
-                        </div>
-                        <div style={{ display: 'grid', gap: 10, fontSize: 12 }}>
-                          <div>
-                            <div style={{ fontWeight: 800 }}>
-                              1. Which part of the plant absorbs water from the soil?
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px', marginTop: 4, paddingLeft: 14, color: '#4A433B', fontWeight: 600 }}>
-                              <span>A. Stem</span>
-                              <span>B. Roots</span>
-                              <span>C. Leaves</span>
-                              <span>D. Flower</span>
-                            </div>
-                          </div>
-                          <div style={{ fontWeight: 700 }}>
-                            2. ______ Green plants make food using sunlight.
-                          </div>
-                        </div>
-                        <div
-                          style={{
-                            borderTop: '1px dashed #C7BBA8',
-                            paddingTop: 8,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: '#6B6157',
-                          }}
-                        >
-                          <span>2-column &amp; reusable booklet modes</span>
-                          <span>20 items · 26 pts</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {tab === 'scan' && (
-                  <div className="scanSplit">
-                    <div className="scanFrame">
-                      <span className="scanCorner tl" aria-hidden="true" />
-                      <span className="scanCorner tr" aria-hidden="true" />
-                      <span className="scanCorner bl" aria-hidden="true" />
-                      <span className="scanCorner br" aria-hidden="true" />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800 }}>
-                        <span>Andrea Santos</span>
-                        <span>6 - Sampaguita</span>
-                      </div>
-                      <div style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700 }}>
-                        <div>1. ● B</div>
-                        <div>2. ● C</div>
-                        <div>3. ● A &nbsp; (Key: D)</div>
-                        <div>4. “chlorophyl”</div>
-                      </div>
-                      <span style={{ fontSize: 11, color: '#6B6157', fontWeight: 600 }}>
-                        Photo read once · never stored
-                      </span>
-                    </div>
-
-                    <div className="scanCheckPanel">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <span className="numeral" style={{ fontSize: 34, lineHeight: '36px' }}>
-                          {scanScore}
-                        </span>
-                        <span className="small">/ 26 pts · tap mark to flip</span>
-                      </div>
-                      {[
-                        { label: '1 · B', note: 'Matched' },
-                        { label: '2 · C', note: 'Matched' },
-                        { label: '3 · A', note: 'Key D' },
-                        { label: '4 · chlorophyl', note: 'Close spelling' },
-                      ].map((row, idx) => {
-                        const ok = scanMarks[idx];
-                        return (
-                          <div className="scanRow" key={row.label}>
-                            <div>
-                              <div>{row.label}</div>
-                              <div className="small">{row.note}</div>
-                            </div>
-                            <button
-                              type="button"
-                              className={`miniMarkBtn press ${ok ? 'ok' : 'no'}`}
-                              aria-label={`Sample item ${idx + 1}: ${ok ? 'right' : 'wrong'}. Tap to flip.`}
-                              onClick={() => {
-                                setPaused(true);
-                                setScanMarks((prev) =>
-                                  prev.map((m, i) => (i === idx ? !m : m))
-                                );
-                              }}
-                            >
-                              <Icon name={ok ? 'check' : 'close'} size={16} strokeWidth={2.8} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {tab === 'mps' && (
-                  <div style={{ display: 'grid', gap: 14 }}>
-                    <div className="bento">
-                      <div className="stat" style={{ padding: 16 }}>
-                        <span className="numeral">21.4</span>
-                        <span className="small">mean of 26 · 14 papers</span>
-                      </div>
-                      <div className="stat dark" style={{ padding: 16 }}>
-                        <span className="numeral acc">82.3%</span>
-                        <span className="small">moving towards mastery</span>
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        background: 'var(--surface)',
-                        borderRadius: 16,
-                        padding: 14,
-                        border: '1px solid var(--line)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div>
-                        <span className="over">Worth reteaching</span>
-                        <div className="h3" style={{ marginTop: 4 }}>
-                          Items 5, 8
-                        </div>
-                      </div>
-                      <div className="adds">
-                        <Chip tone="mint">CSV</Chip>
-                        <Chip>Copy for Excel</Chip>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="deskFooter">
-                  <span className="small">{activeMeta.foot}</span>
-                  <span className="over">
-                    {activeMeta.num} / 04
+              <div className="sheetFoot">
+                <span className="barcode" aria-hidden="true" />
+                <div className="ringScore">
+                  <PenRing className="loop" />
+                  <span className="hand" aria-live="polite">
+                    <span data-testid="hero-score">{heroScore}</span>/{HERO_TOTAL}
                   </span>
                 </div>
               </div>
@@ -463,252 +194,215 @@ export function LandingPage() {
           </Reveal>
         </section>
 
-        {/* Chapter 01 — 3-Column Visual Triptych */}
-        <section id="how-it-works" className="editorialChapter scrollReveal">
-          <div className="chapterHead">
-            <div>
-              <p className="over">01 · Workflow</p>
-              <h2 className="h2" style={{ marginTop: 8 }}>
-                From key to class record in five minutes.
-              </h2>
-            </div>
-          </div>
-
-          <div className="triptych">
-            <article className="triptychCard">
-              <div className="specimenBox">
-                <div style={{ display: 'grid', gap: 10, justifyItems: 'center' }}>
-                  <div className="letters">
-                    {['B', 'C', 'A', 'D', 'B'].map((ch, i) => (
-                      <span
-                        key={i}
-                        className="lt on"
-                        style={{
-                          width: 34,
-                          height: 34,
-                          fontSize: 13,
-                          display: 'inline-grid',
-                          placeItems: 'center',
-                        }}
-                      >
-                        {ch}
-                      </span>
-                    ))}
-                  </div>
-                  <span className="chip">Key · 20 items</span>
-                </div>
-              </div>
-              <span className="over">01 · Paste</span>
-              <h3 className="h3">Paste your key</h3>
-              <p className="soft">Type letters at once. Fix a key anytime.</p>
-            </article>
-
-            <article className="triptychCard">
-              <div className="specimenBox">
-                <div className="scanFrame" style={{ width: '100%', maxWidth: 240 }}>
-                  <span className="scanCorner tl" aria-hidden="true" />
-                  <span className="scanCorner tr" aria-hidden="true" />
-                  <span className="scanCorner bl" aria-hidden="true" />
-                  <span className="scanCorner br" aria-hidden="true" />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800 }}>
-                    <span>● B &nbsp; ● C &nbsp; ● A</span>
-                    <span style={{ color: '#3F7A52' }}>0 stored</span>
-                  </div>
-                </div>
-              </div>
-              <span className="over">02 · Snap</span>
-              <h3 className="h3">Snap each sheet</h3>
-              <p className="soft">
-                {HANDWRITING_READING_LIVE
-                  ? 'Reads bubbles and handwriting. Photos never saved.'
-                  : 'Reads shaded bubbles on your phone, even offline. Handwriting is coming soon.'}
-              </p>
-            </article>
-
-            <article className="triptychCard">
-              <div className="specimenBox">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <span className="numeral" style={{ fontSize: 34 }}>
-                    25/26
-                  </span>
-                  <div style={{ display: 'grid', gap: 6 }}>
-                    <Chip tone="mint">Confirmed</Chip>
-                    <Chip>Excel TSV</Chip>
-                  </div>
-                </div>
-              </div>
-              <span className="over">03 · Confirm</span>
-              <h3 className="h3">Confirm &amp; export</h3>
-              <p className="soft">Flip marks by hand. Copy straight to Excel.</p>
-            </article>
-          </div>
-        </section>
-
-        {/* Chapter 02 — 12-Column Asymmetric Bento */}
-        <section id="mastery" className="editorialChapter scrollReveal">
-          <div className="chapterHead">
-            <div>
-              <p className="over">02 · Classroom Intelligence</p>
-              <h2 className="h2" style={{ marginTop: 8 }}>
-                Built for Philippine class records.
-              </h2>
-            </div>
-          </div>
-
-          <div className="bento12">
-            <article className="bentoTile dark span7">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <span className="over">DepEd Mastery</span>
-                <Chip tone="mint">7 mastery bands</Chip>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
-                <span className="numeral" style={{ fontSize: 'clamp(44px, 5vw, 68px)', color: 'var(--accent)' }}>
-                  86.4%
-                </span>
-                <span className="h3">Closely approximating mastery</span>
-              </div>
-              <div className="mpsScale" aria-hidden="true">
-                <span className="mpsBand on" />
-                <span className="mpsBand on" />
-                <span className="mpsBand on" />
-                <span className="mpsBand" />
-              </div>
-            </article>
-
-            <article className="bentoTile span5">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="over">Upper / Lower 27%</span>
-                <Chip tone="warn">2 to reteach</Chip>
-              </div>
-              <div className="miniBarList">
-                {[
-                  { n: '#01', p: 93, low: false, d: 'D 0.42' },
-                  { n: '#04', p: 86, low: false, d: 'D 0.35' },
-                  { n: '#05', p: 38, low: true, d: 'Reteach' },
-                  { n: '#08', p: 29, low: true, d: 'Reteach' },
-                ].map((item) => (
-                  <div className="miniBarRow" key={item.n}>
-                    <span>{item.n}</span>
-                    <div className={`bar${item.low ? ' low' : ''}`}>
-                      <i style={{ width: `${item.p}%` }} />
-                    </div>
-                    <span className="small" style={{ textAlign: 'right' }}>
-                      {item.p}% · {item.d}
-                    </span>
+        <section className="lnBand" aria-label="How a paper gets checked">
+          <ol className="bandGrid">
+            <li className="bandStep">
+              <span className="over">1 · The key</span>
+              <span className="keyLetters">
+                BCADB
+                <br />
+                ACDBA
+                <br />
+                TFTTF
+              </span>
+              <span className="bandFoot">Type or paste the whole key at once.</span>
+            </li>
+            <li className="bandStep">
+              <span className="over">2 · The sheet</span>
+              <div className="miniSheet" aria-hidden="true">
+                <span className="fid tl" />
+                <span className="fid tr" />
+                <span className="fid bl" />
+                <span className="fid br" />
+                {[1, 2, 0].map((filled, r) => (
+                  <div className="miniRow" key={r}>
+                    <span className="mono">{r + 1}</span>
+                    <Bubbles count={4} filled={filled} size="sm" />
                   </div>
                 ))}
+                <span className="barcode sm" />
               </div>
-            </article>
-
-            <article className="bentoTile span5">
-              <span className="over">Smart marking</span>
-              <h3 className="h3">Filipino words &amp; small typos handled.</h3>
-              <div className="adds">
-                <Chip tone="mint">tama / totoo → T</Chip>
-                <Chip tone="mint">mali → F</Chip>
-                <Chip tone="warn">chlorophyl ≈ chlorophyll</Chip>
-                <Chip>stomata | stoma</Chip>
-                <Chip tone="grave">A4 questionnaires</Chip>
-                <Chip tone="grave">Works offline</Chip>
+              <span className="bandFoot">Print it on short bond or A4.</span>
+            </li>
+            <li className="bandStep">
+              <span className="over">3 · The photo</span>
+              <div className="miniPhoto" aria-hidden="true">
+                <span className="paper" />
+                <span className="corner tl" />
+                <span className="corner tr" />
+                <span className="corner bl" />
+                <span className="corner br" />
               </div>
-            </article>
-
-            <article className="bentoTile span7">
-              <span className="over">Guest sandbox</span>
-              <div>
-                <h3 className="h2" style={{ fontSize: 'clamp(22px, 2.4vw, 32px)' }}>
-                  Test with a 14-paper Science 6 quiz.
-                </h3>
-                <p className="soft" style={{ marginTop: 8 }}>
-                  No account needed. Move your work in anytime.
-                </p>
+              <span className="bandFoot">Tsek finds the corners and straightens it, on the phone.</span>
+            </li>
+            <li className="bandStep">
+              <span className="over">4 · The score</span>
+              <div className="ringScore big">
+                <PenRing />
+                <span className="hand">38/40</span>
               </div>
-              <div className="heroCtas">
-                <Button variant="pri" onClick={handleTryGuest}>
-                  Try sample class
-                </Button>
-                <Link to="/login" className="btn ghost press">
-                  {isPreviewAuth ? 'Set up Tsek' : 'Create free account'}
-                </Link>
-              </div>
-            </article>
-          </div>
+              <span className="bandFoot">2 answers flagged for you to look at. Then save.</span>
+            </li>
+          </ol>
         </section>
 
-        {/* Chapter 03 — Split Sticky FAQ */}
-        <section id="faq" className="editorialChapter scrollReveal">
-          <div className="faqSplit">
+        <div className="marquee" aria-hidden="true">
+          <div className="marqueeTrack">
+            {[...QUESTION_TYPES, ...QUESTION_TYPES].map((t, i) => (
+              <span key={i}>
+                {t} <span className="tick">✓</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <section className="lnSplit" id="how">
+          <div className="lnSplitHead">
+            <p className="over">Part I · Directions</p>
+            <h2 className="h2">
+              Checking 40 papers, before your <span className="hl">coffee</span> cools.
+            </h2>
+          </div>
+          <ol className="directions">
+            <li>
+              <span className="dirNum">1.</span>
+              <div>
+                <h3 className="h3">Make the key.</h3>
+                <p>Multiple choice, true/false, identification with other accepted answers, enumeration, essays.</p>
+              </div>
+            </li>
+            <li>
+              <span className="dirNum">2.</span>
+              <div>
+                <h3 className="h3">Print the sheet.</h3>
+                <p>Up to 4 pages, made for your exam. No printer? Type the answers in instead.</p>
+              </div>
+            </li>
+            <li>
+              <span className="dirNum">3.</span>
+              <div>
+                <h3 className="h3">Snap each paper.</h3>
+                <p>Bubbles are read on your phone. Photos aren't kept, and it works with no signal.</p>
+              </div>
+            </li>
+            <li>
+              <span className="dirNum">4.</span>
+              <div>
+                <h3 className="h3">Confirm and save.</h3>
+                <p>Tsek never guesses quietly. Double marks and faint erasures come to you first.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section className="lnBento" id="deped">
+          <div className="lnBentoHead">
+            <h2 className="h2">
+              After the checking, the <span className="hl">paperwork</span>.
+            </h2>
+            <p className="over">Part II · Analysis</p>
+          </div>
+          <article className="tile hi">
+            <span className="over">Class MPS</span>
+            <span className="tileBig">88.2</span>
+            <span className="tileFoot">Closely approximating mastery, by DepEd's levels. Ready for your MPS report.</span>
+          </article>
+          <article className="tile">
+            <span className="over">Least mastered</span>
+            <div className="bars">
+              {[
+                ['#07', 31, true],
+                ['#14', 44, false],
+                ['#22', 52, false],
+              ].map(([n, p, low]) => (
+                <div className="barRow" key={n as string}>
+                  <span className="mono">{n}</span>
+                  <span className="barTrack">
+                    <i className={low ? 'low' : ''} style={{ width: `${p}%` }} />
+                  </span>
+                  <span className="barPct">{p}%</span>
+                </div>
+              ))}
+            </div>
+            <span className="tileFoot soft">Difficulty and discrimination for every item, and what to reteach.</span>
+          </article>
+          <article className="tile ink">
+            <span className="over">Yours alone</span>
+            <span className="tileStatement">We don't keep your students' papers.</span>
+            <span className="tileFoot">
+              Photos are read on your phone and thrown away. Built for the Data Privacy Act of 2012 (RA 10173).
+            </span>
+          </article>
+          <article className="tile wide">
             <div>
-              <p className="over">03 · FAQ</p>
-              <h2 className="h2" style={{ marginTop: 8 }}>
-                Quick answers.
-              </h2>
+              <span className="over">Try it first</span>
+              <h3 className="h3">A Science 6 quiz with 14 made-up papers, already checked.</h3>
+              <p className="soft">No account needed. Your work moves in when you sign up.</p>
             </div>
-
-            <div className="faqList">
-              <details className="faqItem">
-                <summary>
-                  Is Tsek free?
-                  <Icon name="chevronRight" size={18} />
-                </summary>
-                <p>
-                  Yes—answer keys, A4 sheets, MPS, item analysis, and CSV/Excel exports are free for
-                  teachers.
-                </p>
-              </details>
-
-              <details className="faqItem">
-                <summary>
-                  Is student data safe?
-                  <Icon name="chevronRight" size={18} />
-                </summary>
-                <p>
-                  Yes—built for RA 10173 (Philippine Data Privacy Act), with photos never stored
-                  after reading.
-                </p>
-              </details>
-
-              <details className="faqItem">
-                <summary>
-                  Does it work offline?
-                  <Icon name="chevronRight" size={18} />
-                </summary>
-                <p>
-                  Yes—keys, manual checking, results, and item analysis keep saving on your device
-                  without signal.
-                </p>
-              </details>
-
-              <details className="faqItem">
-                <summary>
-                  What if my answer key had a typo?
-                  <Icon name="chevronRight" size={18} />
-                </summary>
-                <p>
-                  Fix the key once and Tsek re-marks every saved paper while keeping marks you
-                  flipped by hand.
-                </p>
-              </details>
+            <div className="heroCtas">
+              <button type="button" className="btn pri press" onClick={handleTryGuest}>
+                Open the sample
+              </button>
+              <Link to="/login" className="btn line press">
+                {isPreviewAuth ? 'Set up Tsek' : 'Create a free account'}
+              </Link>
             </div>
+          </article>
+        </section>
+
+        <section className="lnSplit" id="faq">
+          <h2 className="h2">Questions teachers ask.</h2>
+          <div className="faqList">
+            <details className="faqItem" open>
+              <summary>Is it really free?</summary>
+              <p>
+                Yes. Answer keys, printable sheets, checking, MPS, item analysis and Excel exports
+                are free for teachers.
+              </p>
+            </details>
+            <details className="faqItem">
+              <summary>Does it work with no signal?</summary>
+              <p>
+                Yes. Keys, checking, results and item analysis keep saving on your phone, and sync
+                when you're back online.
+              </p>
+            </details>
+            <details className="faqItem">
+              <summary>Is my students' data safe?</summary>
+              <p>
+                Tsek is built for RA 10173, the Data Privacy Act. Photos are read on your phone and
+                never stored.
+              </p>
+            </details>
+            <details className="faqItem">
+              <summary>What if my answer key had a mistake?</summary>
+              <p>
+                Fix the key once and Tsek re-marks every saved paper, keeping the marks you flipped
+                by hand.
+              </p>
+            </details>
+            <details className="faqItem">
+              <summary>Will it work on my Android phone?</summary>
+              <p>Yes. It runs in your phone's browser, so there's nothing to install.</p>
+            </details>
           </div>
         </section>
       </main>
 
-      <footer className="editorialFooter">
-        <div>
-          <div className="footerGiant">
-            <TsekWordmark height={96} showTick className="footerWordmark" />
-            <span className="visually-hidden">Tsek</span>
+      <footer className="lnFooter">
+        <div className="lnFooterIn">
+          <Link to={startTo} className="footerGiant" aria-label="Tsek na. Start checking">
+            tsek<span className="hiTick">✓</span>na.
+          </Link>
+          <div className="footerRow">
+            <span>Made for Filipino teachers. Your red pen is on vacation.</span>
+            <span className="footerLinks">
+              <Link to="/app">Open app</Link>
+              <Link to="/login">Sign in</Link>
+              <Link to="/privacy">Privacy Policy</Link>
+              <Link to="/terms">Terms of Use</Link>
+            </span>
           </div>
-          <p className="soft" style={{ marginTop: 10 }}>
-            Your red pen is on vacation.
-          </p>
-        </div>
-        <div className="footerLinks">
-          <Link to="/app">Open app</Link>
-          <Link to="/login">Sign in</Link>
-          <Link to="/privacy">Privacy Policy</Link>
-          <Link to="/terms">Terms of Use</Link>
         </div>
       </footer>
     </div>

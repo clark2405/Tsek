@@ -212,44 +212,69 @@ building to this language must apply ALL of them:
 
 ## 7. Applying this to Tsek (this repo)
 
-Tsek is built as a sibling of OweMe (github.com/clark2405/OweME), so it reuses
-OweMe's **actual components and tokens**, translated from React Native to
-plain HTML/CSS, not just this document's principles. When in doubt, open the
-OweMe file named below and match it.
+Tsek's design language is **Tinta**: the look of a checked paper. It replaced
+the OweMe coral palette in December 2026. The tokens are in
+`frontend/src/styles/tokens.css`; the shared pieces are in
+`frontend/src/components/` and `frontend/src/styles/app.css`.
 
-| Tsek piece | OweMe source |
+### Colour
+
+| Token | Light | Dark (Pisara) | Use |
+|---|---|---|---|
+| `--bg` paper | `#F6F5F0` | `#14231C` board green | Page |
+| `--ink` | `#12142B` | `#EDEFE6` chalk | Text, ink tiles, primary outlines |
+| `--accent` highlighter | `#E4FF3C` | `#E4FF3C` | Fills only, always with ink on top: primary button, one stat tile, the sweep behind one headline word |
+| `--pen` red pen | `#E0301E` | `#FF6A55` | Marks only: ✓ and ✗, the circle around a score, item numbers in lists. Small red text uses `--danger` (`#B8261A`) for contrast |
+| `--rule` blue rule | `#DCE4F3` | chalk at 10% | Ruled lines, bar tracks, dividers |
+| `--margin` | `#F2B8B0` | | The red margin line beside the one-column app |
+
+Never two accents on one screen. The highlighter is not a text colour.
+
+### Type
+
+- **Bricolage Grotesque** (800): headlines, big numbers, card titles.
+- **Inter Tight**: the interface.
+- **JetBrains Mono**: keys (`BCADB ACDBA`), item numbers, overlines.
+- **Caveat** (700): red-pen marks and handwriting on sample sheets.
+
+Fonts are self-hosted through Fontsource, imported in `main.tsx`.
+
+### Motifs
+
+- The ✓ in the wordmark, "tsek✓", and the sign-off "tsek✓na."
+- Answer bubbles: tabs carry a bubble, shaded on the open tab; key letters
+  are bubbles.
+- A red-pen loop around a score (`PenRing` in `components/PenMarks.tsx`).
+- A highlighter sweep behind one word of a headline (`.hl`), never more.
+- The edge of a paper stack on cards (`--stack`).
+- Ruled paper behind the app (`AmbientBackground`).
+- Corner squares, as on the printed sheet, on sheet pictures.
+
+### Pieces
+
+| Piece | Where |
 |---|---|
-| Colour, radius, shadow, type tokens (`:root`) | `app/src/lib/theme.ts` (light + warm-charcoal dark) |
-| Overline + oversized title header | `components/Header.tsx` |
-| Exam / student list rows | `components/LoanCard.tsx` (avatar disc, label, meta, chip, chevron) |
-| Tinted initials disc | `components/Avatar.tsx` (`tintFor` hash over accentSoft/sand/mint/warm/grave) |
-| Status chips (MPS, difficulty, flags) | `components/Chip.tsx` — tonal only: sand, mint, warn, grave |
-| White + dark stat tiles | home `StatTile` in `app/(tabs)/index.tsx` |
-| New exam / Snap a paper | `components/Fab.tsx` (one primary per screen, idle breath) |
-| Buttons (primary 56, ghost, pill 44) | `components/Button.tsx` |
-| Tabs + sort toggle | `components/SegmentedToggle.tsx` (ink pill on sunken track) |
-| Back link | `components/BackLink.tsx` |
-| Press feel | `components/PressableScale.tsx` (60ms in, springy settle) |
-| Entrances | `components/Reveal.tsx` (+ `lib/motion.ts`: expo-out, 420ms, 70ms stagger) |
-| Background | `components/AmbientBackground.tsx` (3 warm blobs, 11s sine, per-screen variant) |
-| Line icons + empty-state illustrations | `components/Icon.tsx` (24 grid, 2.2 rounded strokes; GLYPH palette) |
-| Loading | `components/Skeleton.tsx` |
-| Perfect score | `components/Confetti.tsx` colours |
+| Wordmark and app icon | `components/Brand.tsx`, `scripts/generate-icons.mjs` |
+| Buttons: `pri` highlighter, `ink`, `line` outline, `ghost`, `pill`; sizes `lg`, `sm` | `components/Button.tsx`, `.btn` in `app.css` |
+| Stat tiles: white, `dark` ink, `highlight` | `components/StatTile.tsx` |
+| Tabs with bubbles | `components/SegmentedToggle.tsx` (`bubbles`) |
+| Pen marks and ring | `components/PenMarks.tsx` |
+| Exam cards on a stack | `.examCard` in `screens/ExamListPane.tsx` |
+| Empty-state drawings | `Art` in `components/Icon.tsx` (paper, ink, highlighter, red pen) |
 
-Rules carried over:
+### Rules
 
-- System font stack (SF Pro on Apple) with heavy weights and negative
-  tracking, like OweMe. No web font.
-- The coral accent is only for the screen's one primary action (the FAB or the
-  Save button) and the single number that should pull the eye. Right/wrong
-  use mint and red tints, never the accent.
-- No emoji as UI glyphs: line icons and the multi-tone illustrations replace
-  them. Emoji only in celebratory copy, as OweMe does.
-- Layout is a single phone-width column (max 640px) on every screen size.
-- Voice: warm and a little cheeky in empty states and toasts ("Your red pen is
-  on vacation"), plain in data, labels and errors.
+- The highlighter goes on the screen's one primary action and the one number
+  that matters. Right/wrong use mint and red tints.
+- No emoji as UI glyphs. Emoji only in celebratory copy.
+- Phone: one column (max 640px). Laptop (960px and up): exam list on the
+  left, open exam on the right.
+- Voice: warm and a little cheeky in empty states and toasts ("Your red pen
+  is on vacation"), plain in data, labels and errors.
+- Copy on the landing page must match what the app does today.
 - Reveals only play on navigation, never on in-place edits.
-- Reduced motion turns every animation off.
+- Reduced motion turns every animation off; drawn marks then show complete.
+- Every screen passes axe (WCAG 2 A and AA) in light and dark.
 
 ## 8. Pre-ship checklist
 

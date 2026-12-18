@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { TeacherProfile } from '../core/types';
+import { saveTeacherRow } from './syncRemote';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface AuthUser {
@@ -243,6 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(next);
       if (supabase) {
         await supabase.auth.updateUser({ data: next }).catch(() => {});
+        await saveTeacherRow(supabase, user.id, next).catch(() => {});
       }
     },
     [user, profile]

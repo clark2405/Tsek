@@ -13,9 +13,10 @@ import {
   TSHORT,
   TYPES,
 } from '../../core/scoring';
+import { COMPONENT_LABEL, LEVELS } from '../../core/deped';
 import { questionnaireHTML, sheetHTML } from '../../core/sheet';
 import { fileName, fmt } from '../../core/stats';
-import type { Exam, ExamItem, ItemType } from '../../core/types';
+import type { CognitiveLevel, Exam, ExamItem, GradeComponent, ItemType } from '../../core/types';
 import { useAuth } from '../../lib/auth';
 import { saveDownloadFile } from '../../lib/photo';
 import { useStore } from '../../lib/storage';
@@ -45,6 +46,10 @@ export function KeyTab({
       exam.items.some(
         (it) => it.type !== 'essay' && (it.q?.trim() || it.choices?.some(Boolean))
       )
+  );
+
+  const competencies = Array.from(
+    new Set(exam.items.map((it) => it.competency?.trim()).filter((c): c is string => Boolean(c)))
   );
 
   const commitExam = (next: Exam, shouldRescore = examResultsCount > 0) => {
@@ -172,6 +177,49 @@ export function KeyTab({
           </label>
         </div>
 
+        <div className="grid2">
+          <label className="field">
+            <span className="fieldLabel">Quarter</span>
+            <select
+              className="in"
+              value={exam.quarter ?? ''}
+              onChange={(e) =>
+                updateField('quarter', e.target.value ? Number(e.target.value) : undefined, false)
+              }
+            >
+              <option value="">Not set</option>
+              {[1, 2, 3, 4].map((q) => (
+                <option key={q} value={q}>
+                  Quarter {q}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="fieldLabel">Counts as</span>
+            <select
+              className="in"
+              value={exam.component ?? ''}
+              onChange={(e) =>
+                updateField(
+                  'component',
+                  (e.target.value || undefined) as GradeComponent | undefined,
+                  false
+                )
+              }
+            >
+              <option value="">Not in the class record</option>
+              {(Object.entries(COMPONENT_LABEL) as Array<[GradeComponent, string]>).map(
+                ([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                )
+              )}
+            </select>
+          </label>
+        </div>
+
         {savedSections.length > 0 && (
           <datalist id="tsek-teacher-sections">
             {savedSections.map((sec) => (
@@ -198,9 +246,11 @@ export function KeyTab({
         <label className="switch">
           <span>
             <span className="h3" style={{ display: 'block', fontSize: 16 }}>
-              Forgive small typos
+              Ask about close spellings
             </span>
-            <span className="small">Close spellings count, and get flagged for you</span>
+            <span className="small">
+              Typos and spelling variants (k/c, o/u, kuwento/kwento) wait for you to count them
+            </span>
           </span>
           <input
             type="checkbox"
@@ -455,9 +505,49 @@ export function KeyTab({
                 />
               </>
             )}
+
+            <div className="itag">
+              <input
+                className="in"
+                list="tsek-exam-competencies"
+                value={it.competency ?? ''}
+                placeholder="Competency (optional)"
+                aria-label={`Learning competency for item ${i + 1}`}
+                onChange={(e) =>
+                  updateItem(i, { competency: e.target.value || undefined }, false)
+                }
+              />
+              <select
+                className="chipSel"
+                value={it.level ?? ''}
+                aria-label={`Thinking level for item ${i + 1}`}
+                onChange={(e) =>
+                  updateItem(
+                    i,
+                    { level: (e.target.value || undefined) as CognitiveLevel | undefined },
+                    false
+                  )
+                }
+              >
+                <option value="">Level</option>
+                {LEVELS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </Reveal>
         ))}
       </ul>
+
+      {competencies.length > 0 && (
+        <datalist id="tsek-exam-competencies">
+          {competencies.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      )}
 
       {exam.items.length === 0 && (
         <Reveal index={5} className="empty">

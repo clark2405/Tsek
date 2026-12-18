@@ -6,6 +6,8 @@ import { ToastProvider } from './components/Toast';
 import { AuthProvider, useAuth } from './lib/auth';
 import { StoreProvider } from './lib/storage';
 import { AppShell } from './screens/AppShell';
+import { ClassListsPage } from './screens/ClassListsPage';
+import { ClassRecordPage } from './screens/ClassRecordPage';
 import { LandingPage } from './screens/LandingPage';
 import { PrivacyPage, TermsPage } from './screens/LegalPages';
 import { AuthCallbackPage, LoginPage } from './screens/LoginPage';
@@ -26,6 +28,8 @@ function getRouteTitle(pathname: string): string {
   if (pathname.startsWith('/welcome')) return 'Welcome — Tsek';
   if (pathname === '/privacy') return 'Privacy Policy — Tsek';
   if (pathname === '/terms') return 'Terms of Use — Tsek';
+  if (pathname.startsWith('/app/record')) return 'Class record — Tsek';
+  if (pathname.startsWith('/app/classes')) return 'Class lists — Tsek';
   if (pathname.startsWith('/app')) return 'Your Exams — Tsek';
   return 'Page not found — Tsek';
 }
@@ -84,6 +88,22 @@ function AppRoutes() {
           element={
             <SessionGate>
               <AppShell />
+            </SessionGate>
+          }
+        />
+        <Route
+          path="/app/classes"
+          element={
+            <SessionGate>
+              <ClassListsPage />
+            </SessionGate>
+          }
+        />
+        <Route
+          path="/app/record"
+          element={
+            <SessionGate>
+              <ClassRecordPage />
             </SessionGate>
           }
         />

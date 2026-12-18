@@ -15,8 +15,12 @@ import {
   resultsTSV,
   summary,
 } from '../../core/stats';
+import { listFor, noPaperYet } from '../../core/roster';
+import { slipsHTML } from '../../core/slips';
 import type { Exam, ExamResult } from '../../core/types';
+import { useAuth } from '../../lib/auth';
 import { saveDownloadFile } from '../../lib/photo';
+import { printHtml } from '../../lib/print';
 import { useStore } from '../../lib/storage';
 
 function formatDay(ts: number): string {
@@ -32,11 +36,13 @@ export function ResultsTab({
   onEditResult: (res: ExamResult) => void;
   onGoToCheck: () => void;
 }) {
-  const { results, downloadService, sampleService } = useStore();
+  const { results, downloadService, sampleService, classLists } = useStore();
   // Camera only where photos can actually be read (inside a Claude artifact for now).
   const checkIcon = sampleService ? 'camera' : 'keyboard';
   const { showToast } = useToast();
   const [sortBy, setSortBy] = useState<'name' | 'score'>('name');
+  const [slipAnswers, setSlipAnswers] = useState(true);
+  const { profile } = useAuth();
 
   const S = summary(exam, results);
   if (!S) {
@@ -72,6 +78,16 @@ export function ResultsTab({
     if (out.message) showToast(out.message);
   };
 
+  const handleSlips = async () => {
+    const html = slipsHTML(exam, results, {
+      showAnswers: slipAnswers,
+      school: profile?.school,
+      teacher: profile?.displayName || profile?.name,
+    });
+    const res = await printHtml(html, `Result slips - ${fileName(exam)}.html`);
+    if (res.message) showToast(res.message);
+  };
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(resultsTSV(exam, results));
@@ -85,14 +101,14 @@ export function ResultsTab({
     <>
       <Reveal index={3} className="bento">
         <StatTile
-          value={S.mean.toFixed(1)}
-          label={`mean score of ${fmt(S.mx)}`}
+          highlight
+          value={`${S.mps.toFixed(1)}%`}
+          label={`class MPS · ${S.lvl.toLowerCase()}`}
         />
         <StatTile
           dark
-          accentValue
-          value={`${S.mps.toFixed(1)}%`}
-          label={`class MPS · ${S.lvl.toLowerCase()}`}
+          value={S.mean.toFixed(1)}
+          label={`mean score of ${fmt(S.mx)}`}
         />
       </Reveal>
 
@@ -144,6 +160,24 @@ export function ResultsTab({
         })}
       </ul>
 
+      {(() => {
+        const roster = listFor(classLists, exam.section);
+        if (!roster) return null;
+        const missing = noPaperYet(
+          roster.names,
+          rs.map((r) => r.name)
+        );
+        return (
+          <div className="note" role="region" aria-label="Learners with no paper yet">
+            <p>
+              {missing.length
+                ? `No paper yet from ${missing.length} of ${roster.names.length} on the ${roster.section} list: ${missing.join('; ')}.`
+                : `Every learner on the ${roster.section} list has a paper.`}
+            </p>
+          </div>
+        );
+      })()}
+
       <p className="over label">Take it with you</p>
       <div className="adds">
         <Button variant="pill" onClick={handleCsv}>
@@ -158,6 +192,33 @@ export function ResultsTab({
           <Icon name={checkIcon} size={18} />
           Check more papers
         </Button>
+      </div>
+
+      <p className="over label">Result slips</p>
+      <div className="card reportPick">
+        <p className="small">
+          One slip per student, six to a page, with the items to review and a line for a
+          parent’s signature.
+        </p>
+        <label className="switch">
+          <span>
+            <span className="h3" style={{ display: 'block', fontSize: 16 }}>
+              Show the right answers
+            </span>
+            <span className="small">Turn off if you will use this test again</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={slipAnswers}
+            onChange={(e) => setSlipAnswers(e.target.checked)}
+          />
+        </label>
+        <div className="adds">
+          <Button variant="pill" onClick={handleSlips}>
+            <Icon name="print" size={18} />
+            Print {S.n} slip{S.n > 1 ? 's' : ''}
+          </Button>
+        </div>
       </div>
 
       <Fab icon={checkIcon} label="Check more papers" onClick={onGoToCheck} />

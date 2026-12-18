@@ -1,3 +1,4 @@
+import { HANDWRITING_READING_LIVE } from '../lib/features';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Reveal, useNavAnim } from '../components/Reveal';
@@ -66,12 +67,30 @@ export function PrivacyPage() {
               answers, item marks, and computed scores.
             </li>
             <li>
-              <strong>Answer-sheet photos:</strong> When photo reading is active, photos are resized
-              in your browser, transmitted securely once for transcription, and{' '}
-              <strong>not stored permanently on Tsek servers</strong> by default.
+              <strong>Answer-sheet photos:</strong> Shaded bubbles on a printed Tsek sheet are read
+              on your phone. That photo <strong>never leaves your device</strong> and is not saved.
+              In stack mode, the live camera picture is looked at on your phone to find each
+              sheet, and is not sent or saved.
+              {HANDWRITING_READING_LIVE
+                ? ' When you are signed in, '
+                : ' Reading handwriting is not switched on yet. When it is, and you are signed in, '}
+              only the pictures of the written answers (or, for a paper that is not a Tsek sheet,
+              the photo, made smaller in your browser) are sent securely to Tsek’s server once and
+              read by Claude, an AI model made by Anthropic, which acts as our sub-processor. Tsek{' '}
+              <strong>does not keep these pictures</strong> after they are read; only the answers
+              are saved, each marked as Claude’s suggestion so you can check it. If you ask Claude
+              to draft a remedial quiz, only the test’s questions and answer key and the share of
+              the class that got each one right are sent; no names or papers.
             </li>
             <li>
-              <strong>Guest mode:</strong> If you use Tsek without signing in, your exams and scores
+              <strong>Signed in:</strong> Your exams, results and class lists are kept on your phone, so Tsek
+              works without signal, and are synced to Tsek’s database (hosted by Supabase, our
+              sub-processor) whenever you are online, so they are on every device you sign in
+              to. When you delete an exam, a paper or a class list, its contents are removed from the database
+              at once; a blank marker stays for up to 30 days so your other devices delete it too.
+            </li>
+            <li>
+              <strong>Guest mode:</strong> If you use Tsek without signing in, your exams, scores and class lists
               stay solely in your own browser’s <code>localStorage</code> until you clear them or
               move them into an account.
             </li>

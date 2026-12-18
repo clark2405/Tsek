@@ -89,6 +89,75 @@ pub fn close(key: &str, ans: &str) -> bool {
     n >= 5 && lev(key, ans) <= if n >= 9 { 2 } else { 1 }
 }
 
+/// No spaces, so "mag-aaral" is "magaaral".
+pub fn squash(s: &str) -> String {
+    norm(s).replace(' ', "")
+}
+
+/// The same answer, give or take spaces and hyphens.
+pub fn same(key: &str, ans: &str) -> bool {
+    key == ans || key.replace(' ', "") == ans.replace(' ', "")
+}
+
+const CONS: &str = "bcdfghjklmnpqrstvwxyz";
+
+/// Folds Filipino spelling variants together: c/k, f/p, v/b, z/s, ch/ts,
+/// ll/ly, kuwento/kwento, Diyos/Dios, o/u, e/i and doubled letters.
+pub fn variant(s: &str) -> String {
+    let v = squash(s)
+        .replace("ch", "ts")
+        .replace("ll", "ly")
+        .replace("qu", "k")
+        .replace(['c', 'q'], "k")
+        .replace('x', "ks")
+        .replace('f', "p")
+        .replace('v', "b")
+        .replace('z', "s")
+        .replace("uw", "w")
+        .replace("iy", "y");
+    let chars: Vec<char> = v.chars().collect();
+    let mut out = String::with_capacity(v.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        let after = chars.get(i + 2).copied().unwrap_or('-');
+        if CONS.contains(c) && matches!(next, Some('u') | Some('i')) && "aeiou".contains(after) {
+            out.push(c);
+            out.push(if next == Some('u') { 'w' } else { 'y' });
+            i += 2;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    let v = out.replace('o', "u").replace('e', "i");
+    let mut folded = String::with_capacity(v.len());
+    for c in v.chars() {
+        if !folded.ends_with(c) {
+            folded.push(c);
+        }
+    }
+    folded
+}
+
+/// Close enough to ask the teacher about: a small typo or a spelling variant.
+pub fn nearly(key: &str, ans: &str) -> bool {
+    if close(key, ans) {
+        return true;
+    }
+    let vk = variant(key);
+    let va = variant(ans);
+    (js::len16(&vk) >= 3 && vk == va) || close(&vk, &va)
+}
+
+fn enum_alts(key: &str) -> Vec<Vec<String>> {
+    enum_keys(key)
+        .iter()
+        .map(|k| k.split('|').map(norm).filter(|s| !s.is_empty()).collect())
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub earned: f64,
@@ -100,8 +169,20 @@ fn mark(earned: f64, flag: &'static str) -> Mark {
     Mark { earned, flag }
 }
 
-/// Marks one answer. `ai` is Claude's essay score, if any.
+/// Marks one answer. `ai` is Claude's essay score, if any. A close answer
+/// earns nothing and is flagged 'near' for the teacher to count.
 pub fn auto(it: &ExamItem, ans: &str, lenient: bool, ai: Option<f64>) -> Mark {
+    auto_with(it, ans, lenient, ai, false)
+}
+
+/// `auto`, where `accept_near` counts close answers.
+pub fn auto_with(
+    it: &ExamItem,
+    ans: &str,
+    lenient: bool,
+    ai: Option<f64>,
+    accept_near: bool,
+) -> Mark {
     let m = item_max(it);
     if it.is("essay") {
         return match ai {
@@ -110,7 +191,7 @@ pub fn auto(it: &ExamItem, ans: &str, lenient: bool, ai: Option<f64>) -> Mark {
         };
     }
     if it.is("enum") {
-        let keys: Vec<String> = enum_keys(&it.key).iter().map(|k| norm(k)).collect();
+        let keys = enum_alts(&it.key);
         let given: Vec<String> = split_list(ans)
             .map(norm)
             .filter(|s| !s.is_empty())
@@ -122,14 +203,17 @@ pub fn auto(it: &ExamItem, ans: &str, lenient: bool, ai: Option<f64>) -> Mark {
             let mut j = keys
                 .iter()
                 .enumerate()
-                .position(|(i, k)| !used[i] && k == g);
+                .position(|(i, alts)| !used[i] && alts.iter().any(|k| same(k, g)));
             if j.is_none() && lenient {
-                j = keys
+                let n = keys
                     .iter()
                     .enumerate()
-                    .position(|(i, k)| !used[i] && close(k, g));
-                if j.is_some() {
+                    .position(|(i, alts)| !used[i] && alts.iter().any(|k| nearly(k, g)));
+                if n.is_some() {
                     near = true;
+                    if accept_near {
+                        j = n;
+                    }
                 }
             }
             if let Some(j) = j {
@@ -173,11 +257,11 @@ pub fn auto(it: &ExamItem, ans: &str, lenient: bool, ai: Option<f64>) -> Mark {
         .map(norm)
         .filter(|s| !s.is_empty())
         .collect();
-    if alts.contains(&a) {
+    if alts.iter().any(|k| same(k, &a)) {
         return mark(m, "");
     }
-    if lenient && alts.iter().any(|k| close(k, &a)) {
-        return mark(m, "near");
+    if lenient && alts.iter().any(|k| nearly(k, &a)) {
+        return mark(if accept_near { m } else { 0.0 }, "near");
     }
     mark(0.0, "")
 }
@@ -258,7 +342,11 @@ mod tests {
     fn close_spelling_only_when_lenient() {
         let it = item("id", "photosynthesis|photo synthesis");
         assert_eq!(auto(&it, "Photosynthesis", false, None), mark(1.0, ""));
-        assert_eq!(auto(&it, "photosinthesis", true, None), mark(1.0, "near"));
+        assert_eq!(auto(&it, "photosinthesis", true, None), mark(0.0, "near"));
+        assert_eq!(
+            auto_with(&it, "photosinthesis", true, None, true),
+            mark(1.0, "near")
+        );
         assert_eq!(auto(&it, "photosinthesis", false, None), mark(0.0, ""));
     }
 
@@ -269,7 +357,28 @@ mod tests {
         it.pts = 2.0;
         assert_eq!(item_max(&it), 4.0);
         assert_eq!(auto(&it, "xylem; xylem; root", false, None), mark(4.0, ""));
-        assert_eq!(auto(&it, "xylum", true, None), mark(2.0, "near"));
+        assert_eq!(auto(&it, "xylum", true, None), mark(0.0, "near"));
+        assert_eq!(auto_with(&it, "xylum", true, None, true), mark(2.0, "near"));
+        let alts = item("enum", "petal|petals\nsepal");
+        assert_eq!(auto(&alts, "petals, sepal", false, None), mark(2.0, ""));
+    }
+
+    #[test]
+    fn spaces_hyphens_and_filipino_variants() {
+        assert_eq!(
+            auto(&item("id", "mag-aaral"), "magaaral", false, None),
+            mark(1.0, "")
+        );
+        assert_eq!(variant("kuwento"), variant("kwento"));
+        assert_eq!(variant("Diyos"), variant("Dios"));
+        assert_eq!(variant("familia"), variant("pamilya"));
+        assert_eq!(variant("tsokolate"), variant("chocolate"));
+        assert!(nearly(&norm("computer"), &norm("kompyuter")));
+        assert!(!nearly("ugat", "dahon"));
+        assert_eq!(
+            auto(&item("id", "kuwento"), "kwento", true, None),
+            mark(0.0, "near")
+        );
     }
 
     #[test]

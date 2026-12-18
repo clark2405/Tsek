@@ -213,7 +213,7 @@ then moves to a shared package that both apps import (see Phase 6 in §8).
 | Part | Choice | Why |
 |---|---|---|
 | Frontend | **React + TypeScript + Vite**, React Router | OweMe, the sibling app, is React Native, so the future phone app can reuse components and logic. Vite keeps builds fast and simple. |
-| Styling | Plain CSS with the existing tokens moved to `tokens.css` | The OweMe design system is already written as CSS variables, and there's no reason to rewrite it in Tailwind. |
+| Styling | Plain CSS with the Tinta tokens in `tokens.css` | The design system is written as CSS variables, and there's no reason to rewrite it in Tailwind. |
 | Auth and database | **Supabase** (Postgres, Auth, Storage) | Free tier, Google sign-in and email magic links included, and row-level security keeps each teacher's data private. |
 | API server | **Hono on Node, TypeScript** in `backend/` | Small and fast. The Claude API key stays on the server and never reaches the browser. The phone app can call the same API later. |
 | Photo reading | **Claude API, `claude-opus-5-5`**, with structured outputs (`output_config.format`) | Returns JSON that always matches the schema, so `parseJSON` guessing is no longer needed. |
@@ -222,9 +222,12 @@ then moves to a shared package that both apps import (see Phase 6 in §8).
 
 ## 6. Screens to build
 
-Every screen uses the OweMe design system: the warm off-white base, one coral
-accent, tonal chips, the expo-out reveals, and one ambient layer. Follow
+Every screen uses **Tinta**, the look of a checked paper: bond paper and ink,
+a highlighter for the one primary action, red pen only for marks, Bricolage
+Grotesque headlines with mono keys, and a Pisara (chalkboard) dark mode.
+Follow §7 of
 [`.claude/skills/offbrand-design/SKILL.md`](../.claude/skills/offbrand-design/SKILL.md).
+(Tinta replaced the OweMe coral palette in December 2026.)
 
 ### Public (no account needed)
 
@@ -353,12 +356,15 @@ Each phase ends with something that works and can be shown.
 to an empty exams list.
 
 ### Phase 3: Backend
-- [ ] Set up the Supabase project: tables, row-level security policies and
-      migrations, kept in `backend/supabase/`
-- [ ] Switch the frontend from localStorage to Supabase, keeping an offline
-      queue for saves made without signal
-- [ ] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
+- [x] Tables, row-level security policies and migrations, kept in
+      `backend/supabase/`, with checks that run in CI
+- [ ] Create the Supabase project and apply the migration (needs your account)
+- [x] Sync the frontend with Supabase, keeping an offline queue for saves made
+      without signal (`lib/sync.ts`: outbox on the phone, newest edit wins,
+      deletes sent as blank markers); checked end to end against PostgREST
+- [x] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
       Supabase token and calls Claude with the `agents/` prompt
+- [ ] Host the API and set its keys (needs your accounts)
 - [x] Tsek sheet v2 (H1): four corner squares and a code strip (exam, key layout,
       page), drawn from one layout in `core/sheetLayout.ts` so the printer and the
       reader agree. Fits A4 and short bond; long exams run to up to 4 pages
@@ -369,17 +375,21 @@ to an empty exams list.
       or was printed before the key changed. About 50 ms a photo on a laptop
 - [x] Written boxes cut out and straightened, shown for the teacher to type from
       (`lib/sheetScan.ts`). Pages of a long sheet join into one paper
-- [ ] Run the reader in a Web Worker if it's slow on low-end Android phones
-- [ ] Send those written-box pictures to `POST /read-sheet`, queued when offline
-- [ ] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
+- [x] Run the reader in a Web Worker (`lib/omrWorker.ts`), with the Rust core
+      compiled to WebAssembly (`core/`) and the TypeScript reader as fallback
+- [x] Send those written-box pictures to `POST /read-sheet`, queued when offline
+      (`lib/writtenReads.ts`); answers fill only rows the teacher left blank and are
+      marked as Claude's suggestion
+- [x] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
       confidence per answer, and checks for missing or duplicate item numbers
-- [ ] Confirm-unsure-answers step in the Check tab, showing the photo beside the
-      answers
+- [x] Confirm-unsure-answers step in the Check tab, showing the photo beside the
+      answers (side by side on wide screens): "N to check", show only those, and
+      "Looks right" on each
 - [ ] Build a test set of real class papers (Tsek sheets with pencil, pen, poor
       erasures and poor light; one-half crosswise; yellow pad) and measure
       accuracy on each kind
-- [ ] Monthly photo cap and rate limiting
-- [ ] Tests for the API, including bad photos, Claude being busy, and the cap
+- [x] Monthly photo cap and rate limiting (counted in the database, Manila months)
+- [x] Tests for the API, including bad photos, Claude being busy, and the cap
 
 **Exit:** with no signal, a teacher snaps a Tsek sheet on a phone and the bubble
 score appears at once; the written answers fill in when signal returns. A paper on
@@ -389,24 +399,26 @@ accuracy on the test set is measured and written down for each kind of paper.
 ### Phase 4: Headline features
 - [ ] Ask 2 or 3 teachers for their division's MPS, item analysis, class record
       and TOS templates
-- [ ] Competency tag on each item, and quarter and component on each exam
-- [ ] DepEd reports (H2): MPS report, item analysis with least-mastered
+- [x] Competency tag on each item, and quarter and component on each exam
+- [x] DepEd reports (H2): MPS report, item analysis with least-mastered
       competencies, class record with the transmutation table, TOS. Print and
       copy-to-Excel for each
-- [ ] Fair identification checking (H4): Filipino-aware matching, near answers
+- [x] Fair identification checking (H4): Filipino-aware matching, near answers
       to confirm, "Accept for everyone"
-- [ ] Remedial quiz from the weakest items (H5), drafted by Claude and edited by
-      the teacher
-- [ ] Result slips (H6), several to a page
-- [ ] Stack mode: auto-capture when the sheet's corners are found and the page
-      is still
+- [x] Remedial quiz from the weakest items (H5), drafted by Claude and edited by
+      the teacher. The Claude draft (`POST /remedial`) is not yet tried against
+      the live API
+- [x] Result slips (H6), several to a page
+- [x] Stack mode: auto-capture when the sheet's corners are found and the page
+      is still (`findSheet` in `core/omr.ts`, `lib/stackMode.ts`). Tested with a
+      fake camera only; still needs a real phone
 - [x] Distractor analysis and "check your key" warnings on the Analysis tab
       (`keyChecks` and `choiceStats` in `core/stats.ts`). A suggested key needs
       most of the top scorers and most of the class to agree, and a warning needs
       at least 2 more low than high scorers right, so small classes don't get
       false alarms. One tap, then a confirming tap, changes the key and re-marks
       every paper
-- [ ] Class list import, and matching the name on each paper to the list
+- [x] Class list import, and matching the name on each paper to the list
 - [ ] Unit tests for every report's numbers, checked against a teacher's
       hand-made report
 
@@ -440,7 +452,7 @@ the year, sharing with co-teachers, and print-light sheets.
   (tama, mali, totoo)
 - The item analysis method (upper and lower 27%)
 - The printable answer-sheet layout
-- The OweMe design system and motion tokens
+- The motion tokens (expo-out reveals, 70 ms stagger)
 - "The teacher confirms every score" as the core rule of checking
 
 ## 10. Risks

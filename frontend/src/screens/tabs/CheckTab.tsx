@@ -4,9 +4,12 @@ import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { Fab } from '../../components/Fab';
 import { Art, Icon } from '../../components/Icon';
+import { PenRing } from '../../components/PenMarks';
 import { Reveal } from '../../components/Reveal';
+import { StackCamera } from '../../components/StackCamera';
 import { triggerConfetti, useToast } from '../../components/Toast';
 import {
+  acceptIntoKey,
   auto,
   buildSheetPrompt,
   enumKeys,
@@ -20,11 +23,49 @@ import {
   reviewFromScan,
   wantsPage,
 } from '../../core/scoring';
+import { listFor, matchName } from '../../core/roster';
 import { fmt, mpsTone, pct } from '../../core/stats';
 import type { Exam, ExamItem, ExamResult, ResultRow, ReviewDraft } from '../../core/types';
 import { prepPhoto } from '../../lib/photo';
 import { scanSheetPhoto, SCAN_ERRORS } from '../../lib/sheetScan';
+import { boxesBody, photoBody, postReadSheet, ReadApiError } from '../../lib/readApi';
 import { useStore } from '../../lib/storage';
+import { applyWrittenAnswers, type WrittenJob } from '../../lib/writtenReads';
+
+const WRITTEN_TYPES = new Set(['id', 'enum', 'essay']);
+
+/** Item indexes with a cut-out written box worth sending to Claude. */
+function writtenIndexes(exam: Exam, crops?: { items: Record<number, string> }): number[] {
+  return Object.keys(crops?.items || {})
+    .map(Number)
+    .filter((i) => WRITTEN_TYPES.has(exam.items[i]?.type ?? ''))
+    .sort((a, b) => a - b);
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('Couldn’t read the photo'));
+    r.readAsDataURL(blob);
+  });
+}
+
+/** One line on how the written answers of this paper are coming along. */
+function writtenNote(jobs: WrittenJob[]): { text: string; tone: '' | 'warn' | 'mint' } | null {
+  if (!jobs.length) return null;
+  if (jobs.some((j) => j.status === 'reading')) return { text: 'Claude is reading the written answers…', tone: '' };
+  const waiting = jobs.find((j) => j.status === 'waiting');
+  if (waiting) {
+    return {
+      text: waiting.message || 'Written answers will be read when you’re online. You can save now.',
+      tone: 'warn',
+    };
+  }
+  const failed = jobs.find((j) => j.status === 'failed');
+  if (failed) return { text: `${failed.message || 'Couldn’t read the written answers.'} Type them from the pictures.`, tone: 'warn' };
+  return { text: 'Written answers read by Claude. Check them against the pictures.', tone: 'mint' };
+}
 
 export interface PhotoQueueItem {
   id: string;
@@ -60,16 +101,28 @@ export function CheckTab({
   onGoToKey: () => void;
   onGoToResults: () => void;
 }) {
-  const { sampleService, saveResult, deleteResult } = useStore();
+  const {
+    sampleService,
+    saveResult,
+    deleteResult,
+    canReadWritten,
+    writtenJobs,
+    queueWritten,
+    updateExam,
+    getExamResults,
+    classLists,
+  } = useStore();
   const { showToast } = useToast();
 
   const [queue, setQueue] = useState<PhotoQueueItem[]>([]);
   const [review, setReview] = useState<ReviewDraft | null>(null);
   const [displayTotal, setDisplayTotal] = useState<number>(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [onlyUnsure, setOnlyUnsure] = useState(false);
 
   const camInputRef = useRef<HTMLInputElement>(null);
   const pickInputRef = useRef<HTMLInputElement>(null);
+  const [stackOpen, setStackOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
   const focusNameOnOpenRef = useRef(false);
@@ -97,6 +150,10 @@ export function CheckTab({
     setReview(draft);
     onClearInitialEdit();
   }, [initialEditResult, exam.id, exam.items, onClearInitialEdit]);
+
+  // Each paper opens with every item showing.
+  const reviewKey = review ? review.qid || review.rid || review.resultId || '' : null;
+  useEffect(() => setOnlyUnsure(false), [reviewKey]);
 
   // Clear review if switching exams
   useEffect(() => {
@@ -139,6 +196,40 @@ export function CheckTab({
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
   }, [review, currentTotal]);
+
+  /** Sends the written boxes of a scanned sheet to be read, now or when there is signal. */
+  const queueBoxes = useCallback(
+    (resultId: string, page: number, crops: ReviewDraft['crops'], askName: boolean) => {
+      if (!canReadWritten || !crops) return;
+      const indexes = writtenIndexes(exam, crops);
+      if (!indexes.length && !(askName && crops.name)) return;
+      queueWritten({
+        id: `${resultId}:${page}`,
+        resultId,
+        examId: exam.id,
+        indexes,
+        body: boxesBody(exam, crops, indexes, askName),
+      });
+    },
+    [canReadWritten, exam, queueWritten]
+  );
+
+  /** A paper that is not a Tsek sheet, read whole by Claude on Tsek's server. */
+  const readPaperOnServer = useCallback(
+    async (item: PhotoQueueItem): Promise<ReviewDraft> => {
+      const page = await blobToDataUrl(await prepPhoto(item.file));
+      try {
+        const reply = await postReadSheet(photoBody(exam, [page]));
+        return { ...makeReview(exam, reply, item), source: 'claude' };
+      } catch (err) {
+        if (err instanceof ReadApiError) {
+          throw Object.assign(new Error(err.message), { code: err.canRetry ? 'later' : 'sheet' });
+        }
+        throw err;
+      }
+    },
+    [exam]
+  );
 
   const readWithClaude = useCallback(
     async (item: PhotoQueueItem): Promise<ReviewDraft> => {
@@ -195,11 +286,23 @@ export function CheckTab({
               setReview((curr) =>
                 curr && curr.qid === hostId ? mergeScanPage(exam, curr, scan) : curr
               );
+              if (host.review.resultId) queueBoxes(host.review.resultId, scan.page, scan.crops, false);
               URL.revokeObjectURL(nextItem.url);
               showToast(`Page ${scan.page + 1} added to ${host.review.name || 'the paper'}`);
               continue;
             }
             parsedReview = reviewFromScan(exam, scan, nextItem);
+            if (canReadWritten) {
+              parsedReview.resultId = newId('r');
+              queueBoxes(parsedReview.resultId, scan.page, scan.crops, !parsedReview.name);
+            }
+          } else if (
+            !sampleService &&
+            canReadWritten &&
+            (scan.reason === 'no-corners' || scan.reason === 'no-code')
+          ) {
+            // Not a Tsek sheet: Claude reads the whole paper.
+            parsedReview = await readPaperOnServer(nextItem);
           } else if (
             sampleService &&
             (scan.reason === 'no-corners' || scan.reason === 'no-code')
@@ -217,7 +320,9 @@ export function CheckTab({
         } catch (err: unknown) {
           const e = err as { code?: string; message?: string };
           const msg =
-            e?.code === 'rate_limited'
+            e?.code === 'later'
+              ? e.message || 'Couldn’t reach Tsek’s server. Retry when online.'
+              : e?.code === 'rate_limited'
               ? 'Claude is busy. Wait a minute, then retry.'
               : e?.code === 'not_granted'
                 ? 'Claude access was not allowed'
@@ -238,7 +343,30 @@ export function CheckTab({
     } finally {
       pumpingRef.current = false;
     }
-  }, [exam, sampleService, readWithClaude, showToast]);
+  }, [exam, sampleService, readWithClaude, showToast, canReadWritten, queueBoxes, readPaperOnServer]);
+
+  // Written answers that came in while this paper is open: fill the rows still blank.
+  const appliedJobsRef = useRef(new Set<string>());
+  const reviewJobs = review?.resultId ? writtenJobs.filter((j) => j.resultId === review.resultId) : [];
+  useEffect(() => {
+    if (!review?.resultId) return;
+    let next = review;
+    for (const j of writtenJobs) {
+      if (j.resultId !== review.resultId || j.status !== 'done' || !j.reply) continue;
+      if (appliedJobsRef.current.has(j.id)) continue;
+      appliedJobsRef.current.add(j.id);
+      const applied = applyWrittenAnswers(exam, next.rows, j.reply, j.indexes);
+      const name = !next.name.trim() && j.reply.name ? j.reply.name : next.name;
+      const section = !next.section.trim() && j.reply.section ? j.reply.section : next.section;
+      if (applied.changed || name !== next.name || section !== next.section) {
+        next = { ...next, rows: applied.rows, name, section };
+      }
+    }
+    if (next !== review) {
+      setReview(next);
+      setQueue((prev) => prev.map((x) => (x.id === next.qid ? { ...x, review: next } : x)));
+    }
+  }, [writtenJobs, review, exam]);
 
   const addFiles = useCallback(
     (files: FileList | File[] | null) => {
@@ -334,6 +462,37 @@ export function CheckTab({
     });
   };
 
+  /** Count this paper's close answer. */
+  const countNear = (index: number) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const r = review.rows[index];
+    const s = auto(it, r.ans, true, r, { acceptNear: true });
+    updateRow(index, { earned: s.earned, over: true, flag: '' });
+  };
+
+  /** Add this close answer to the key, so it counts on every paper. */
+  const acceptForEveryone = (index: number) => {
+    if (!review) return;
+    const it = exam.items[index];
+    const r = review.rows[index];
+    const key = acceptIntoKey(it, r.ans);
+    if (key === it.key) return countNear(index);
+    const nextItem = { ...it, key };
+    const saved = getExamResults(exam.id).length;
+    updateExam(
+      { ...exam, items: exam.items.map((x, j) => (j === index ? nextItem : x)) },
+      saved > 0
+    );
+    const s = auto(nextItem, r.ans, exam.lenient, r);
+    updateRow(index, { earned: s.earned, flag: s.flag, over: false });
+    showToast(
+      saved
+        ? `Added to the key for item ${index + 1}. ${saved} saved paper${saved > 1 ? 's' : ''} re-marked.`
+        : `Added to the key for item ${index + 1}.`
+    );
+  };
+
   const editStudentAnswer = (index: number, ans: string) => {
     if (!review) return;
     const it = exam.items[index];
@@ -358,10 +517,13 @@ export function CheckTab({
     });
   };
 
+  const roster = review ? listFor(classLists, review.section || exam.section) : undefined;
+  const nameMatch = roster && review ? matchName(review.name, roster.names) : null;
+
   const handleSaveReview = () => {
     if (!review) return;
     const res: ExamResult = {
-      id: review.rid || newId('r'),
+      id: review.rid || review.resultId || newId('r'),
       examId: exam.id,
       name: review.name.trim() || 'Unnamed student',
       section: (review.section || '').trim(),
@@ -445,15 +607,25 @@ export function CheckTab({
 
       {!review && (
         <Reveal index={3} className="empty">
-          <Art name="camera" />
+          <div className="miniPhoto framing" aria-hidden="true">
+            <span className="paper" />
+            <span className="corner tl" />
+            <span className="corner tr" />
+            <span className="corner bl" />
+            <span className="corner br" />
+          </div>
           <p className="h3">Snap each Tsek sheet</p>
           <p className="soft">
             Print answer sheets from the Key tab. Snap each paper flat, with all 4 black corners
             in view. Tsek reads the shaded bubbles right on this device, even offline
-            {sampleService ? ', and Claude reads written answers and other paper' : ''}. Nothing
+            {sampleService || canReadWritten ? ', and Claude reads written answers and other paper' : ''}. Nothing
             saves until you say so.
           </p>
           <div className="adds" style={{ justifyContent: 'center' }}>
+            <Button variant="pill" onClick={() => setStackOpen(true)}>
+              <Icon name="camera" size={18} />
+              Stack mode
+            </Button>
             <Button variant="pill" onClick={() => pickInputRef.current?.click()}>
               <Icon name="image" size={18} />
               Choose photos
@@ -551,12 +723,38 @@ export function CheckTab({
                 <input
                   ref={nameInputRef}
                   className="in"
+                  list={roster ? 'tsek-roster' : undefined}
                   value={review.name}
                   placeholder="Student name"
                   onChange={(e) => setReview({ ...review, name: e.target.value })}
                 />
               </label>
             </div>
+            {roster && (
+              <datalist id="tsek-roster">
+                {roster.names.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            )}
+            {roster && review.name.trim() && !nameMatch?.exact && (
+              <p className="small" role="status">
+                {nameMatch ? (
+                  <>
+                    On the class list as <b>{nameMatch.name}</b>{' '}
+                    <button
+                      type="button"
+                      className="okBtn press"
+                      onClick={() => setReview({ ...review, name: nameMatch.name })}
+                    >
+                      Use this name
+                    </button>
+                  </>
+                ) : (
+                  <>Not on the class list for {roster.section}. Check the spelling.</>
+                )}
+              </p>
+            )}
             {review.crops?.name && !review.name && (
               <img
                 className="crop"
@@ -575,8 +773,12 @@ export function CheckTab({
               }}
             >
               <div className="total">
-                <span className="numeral">{fmt(displayTotal)}</span>
-                <span className="of">/ {fmt(mx)}</span>
+                <PenRing />
+                <span className="visually-hidden">Score: </span>
+                <span className="hand">
+                  <span className="numeral">{fmt(displayTotal)}</span>
+                  <span className="of">/{fmt(mx)}</span>
+                </span>
               </div>
               <Chip tone={mpsTone(mx ? (currentTotal / mx) * 100 : 0)}>
                 {pct(currentTotal, mx)}
@@ -604,16 +806,41 @@ export function CheckTab({
               </p>
             )}
 
+            {(() => {
+              const note = writtenNote(reviewJobs);
+              return note ? (
+                <p className="small" role="status">
+                  <Chip tone={note.tone}>{note.text}</Chip>
+                </p>
+              ) : null;
+            })()}
+
             <p className="small">
               Tap a mark to flip it. Fix an answer and it re-marks itself.
-              {review.source === 'sheet' && Object.keys(review.crops?.items || {}).length > 0
+              {review.source === 'sheet' && Object.keys(review.crops?.items || {}).length > 0 && !reviewJobs.length
                 ? ' Type the written answers from the pictures.'
                 : ''}
             </p>
 
+            {(() => {
+              const unsure = review.rows.filter((r) => r.flag).length;
+              if (!unsure && !onlyUnsure) return null;
+              return (
+                <div className="adds" style={{ alignItems: 'center' }}>
+                  <Chip tone={unsure ? 'warn' : 'mint'}>
+                    {unsure ? `${unsure} to check` : 'All checked'}
+                  </Chip>
+                  <Button variant="pill" aria-pressed={onlyUnsure} onClick={() => setOnlyUnsure((v) => !v)}>
+                    {onlyUnsure ? 'Show all items' : 'Show only these'}
+                  </Button>
+                </div>
+              );
+            })()}
+
             <ul className="rlist">
               {exam.items.map((it, i) => {
                 const r = review.rows[i] || { ans: '', earned: 0 };
+                if (onlyUnsure && !r.flag) return null;
                 const m = itemMax(it);
                 const flagLabel = r.flag ? FLAG_LABELS[r.flag] : '';
                 const crop = review.crops?.items[i];
@@ -677,7 +904,36 @@ export function CheckTab({
                       {r.flag ? (
                         <>
                           {' '}
-                          · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>
+                          · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>{' '}
+                          {r.flag === 'near' ? (
+                            <>
+                              <button
+                                type="button"
+                                className="okBtn press"
+                                aria-label={`Count item ${i + 1} on this paper`}
+                                onClick={() => countNear(i)}
+                              >
+                                Count it
+                              </button>{' '}
+                              <button
+                                type="button"
+                                className="okBtn press"
+                                aria-label={`Accept this answer to item ${i + 1} on every paper`}
+                                onClick={() => acceptForEveryone(i)}
+                              >
+                                Accept for everyone
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="okBtn press"
+                              aria-label={`Item ${i + 1} looks right`}
+                              onClick={() => updateRow(i, { flag: '' })}
+                            >
+                              Looks right
+                            </button>
+                          )}
                         </>
                       ) : null}
                     </span>
@@ -718,6 +974,18 @@ export function CheckTab({
 
       {!review && (
         <Fab icon="camera" label="Snap a sheet" onClick={() => camInputRef.current?.click()} />
+      )}
+
+      {stackOpen && (
+        <StackCamera
+          exam={exam}
+          onPhoto={(file) => addFiles([file])}
+          onClose={() => setStackOpen(false)}
+          onNoCamera={() => {
+            setStackOpen(false);
+            showToast('Can’t open the camera here. Tap Snap a sheet to use the phone’s camera.');
+          }}
+        />
       )}
     </>
   );

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  acceptIntoKey,
   auto,
   blankItem,
   buildSheetPrompt,
@@ -11,6 +12,7 @@ import {
   lev,
   makeReview,
   mergeScanPage,
+  nearly,
   norm,
   parseKeyPaste,
   parseSheetJSON,
@@ -18,6 +20,7 @@ import {
   rescore,
   reviewFromScan,
   tfv,
+  variant,
   wantsPage,
 } from '../scoring';
 import {
@@ -101,7 +104,12 @@ describe('auto() scoring across all 5 question types', () => {
     expect(auto(shortId, 'atam', true)).toEqual({ earned: 0, flag: '' });
 
     const medId: ExamItem = { ...blankItem('id'), key: 'chlorophyll', pts: 2 };
-    expect(auto(medId, 'chlorophyl', true)).toEqual({ earned: 2, flag: 'near' });
+    // Close answers wait for the teacher, and count once accepted.
+    expect(auto(medId, 'chlorophyl', true)).toEqual({ earned: 0, flag: 'near' });
+    expect(auto(medId, 'chlorophyl', true, null, { acceptNear: true })).toEqual({
+      earned: 2,
+      flag: 'near',
+    });
     expect(auto(medId, 'chlorophyl', false)).toEqual({ earned: 0, flag: '' });
   });
 
@@ -120,8 +128,66 @@ describe('auto() scoring across all 5 question types', () => {
     // Cap at need=3 even if 4 listed
     expect(auto(enumItem, 'petal, sepal, stamen, pistil', true)).toEqual({ earned: 6, flag: '' });
     // Lenient close spelling flags 'near'
-    expect(auto(enumItem, 'petel; sepul', true)).toEqual({ earned: 4, flag: 'near' });
+    expect(auto(enumItem, 'petel; sepul', true)).toEqual({ earned: 0, flag: 'near' });
+    expect(auto(enumItem, 'petal; sepul', true)).toEqual({ earned: 2, flag: 'near' });
+    expect(auto(enumItem, 'petel; sepul', true, null, { acceptNear: true })).toEqual({
+      earned: 4,
+      flag: 'near',
+    });
     expect(auto(enumItem, 'petel; sepul', false)).toEqual({ earned: 0, flag: '' });
+  });
+
+  it('never takes marks off for spaces or hyphens', () => {
+    const it1: ExamItem = { ...blankItem('id'), key: 'carbon dioxide', pts: 1 };
+    expect(auto(it1, 'carbondioxide', false)).toEqual({ earned: 1, flag: '' });
+    const it2: ExamItem = { ...blankItem('id'), key: 'mag-aaral', pts: 1 };
+    expect(auto(it2, 'mag aaral', false)).toEqual({ earned: 1, flag: '' });
+    expect(auto(it2, 'magaaral', false)).toEqual({ earned: 1, flag: '' });
+  });
+
+  it('treats ñ and accents as the same letter', () => {
+    const it1: ExamItem = { ...blankItem('id'), key: 'Niño', pts: 1 };
+    expect(auto(it1, 'nino', false)).toEqual({ earned: 1, flag: '' });
+    const it2: ExamItem = { ...blankItem('id'), key: 'pagbása', pts: 1 };
+    expect(auto(it2, 'PAGBASA', false)).toEqual({ earned: 1, flag: '' });
+  });
+
+  it('asks about Filipino spelling variants', () => {
+    expect(variant('kuwento')).toBe(variant('kwento'));
+    expect(variant('Diyos')).toBe(variant('Dios'));
+    expect(variant('familia')).toBe(variant('pamilya'));
+    expect(nearly(norm('computer'), norm('kompyuter'))).toBe(true);
+    expect(variant('calle')).toBe(variant('kalye'));
+    expect(variant('babae')).toBe(variant('babai'));
+    expect(variant('tsokolate')).toBe(variant('chocolate'));
+    expect(nearly(norm('Diyos'), norm('Dios'))).toBe(true);
+    expect(nearly(norm('ugat'), norm('dahon'))).toBe(false);
+    const it1: ExamItem = { ...blankItem('id'), key: 'kuwento', pts: 1 };
+    expect(auto(it1, 'kwento', true)).toEqual({ earned: 0, flag: 'near' });
+    expect(auto(it1, 'kwento', false)).toEqual({ earned: 0, flag: '' });
+  });
+
+  it('accepts alternates in an enumeration key', () => {
+    const en: ExamItem = { ...blankItem('enum'), key: 'petal|petals\nsepal', pts: 1 };
+    expect(itemMax(en)).toBe(2);
+    expect(auto(en, 'petals, sepal', false)).toEqual({ earned: 2, flag: '' });
+  });
+
+  it('adds a close answer to the key for everyone', () => {
+    const id: ExamItem = { ...blankItem('id'), key: 'chlorophyll', pts: 1 };
+    const key = acceptIntoKey(id, ' chlorophyl ');
+    expect(key).toBe('chlorophyll|chlorophyl');
+    expect(auto({ ...id, key }, 'Chlorophyl', true)).toEqual({ earned: 1, flag: '' });
+    // Already accepted: no change.
+    expect(acceptIntoKey({ ...id, key }, 'chlorophyl')).toBe(key);
+
+    const en: ExamItem = { ...blankItem('enum'), key: 'petal\nsepal\nstamen', pts: 1 };
+    const enKey = acceptIntoKey(en, 'petal, sepul, stamin');
+    expect(enKey).toBe('petal\nsepal|sepul\nstamen|stamin');
+    expect(auto({ ...en, key: enKey }, 'petal, sepul, stamin', true)).toEqual({
+      earned: 3,
+      flag: '',
+    });
   });
 
   it('scores essays from AI suggestion clamped to [0, max]', () => {

@@ -4,8 +4,8 @@
   "description": "Free answer-key & OMR paper checker for teachers",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#FFFBF5",
-  "theme_color": "#FF5A3C",
+  "background_color": "#F6F5F0",
+  "theme_color": "#12142B",
   "icons": [
     {
       "src": "favicon.svg",

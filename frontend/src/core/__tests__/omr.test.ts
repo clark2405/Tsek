@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideBubbles, readSheet, warpRect } from '../omr';
+import { decideBubbles, findSheet, readSheet, warpRect } from '../omr';
 import { blankItem } from '../scoring';
 import { decodeStrip, encodeStrip, FRAME, layoutSheet } from '../sheetLayout';
 import type { Exam, ExamItem } from '../types';
@@ -202,5 +202,31 @@ describe('readSheet', () => {
     const crop = warpRect(photo(page, shades), res.H, field.rect, 5);
     expect(crop.width).toBe(Math.round(field.rect.w * 5));
     expect(crop.height).toBe(Math.round(field.rect.h * 5));
+  });
+});
+
+describe('findSheet (the live camera)', () => {
+  const page = layoutSheet(exam).pages[0]!;
+
+  it('finds the corners in a small frame and knows the exam', () => {
+    const corners = [
+      { x: 70, y: 60 },
+      { x: 470, y: 50 },
+      { x: 490, y: 610 },
+      { x: 50, y: 600 },
+    ];
+    const img = photo(page, new Map(), { width: 540, height: 720, corners });
+    const found = findSheet(img, exam);
+    expect(found?.sameExam).toBe(true);
+    // Each corner square's centre sits just inside the frame corner.
+    found!.corners.forEach((c, i) => {
+      expect(Math.hypot(c.x - corners[i]!.x, c.y - corners[i]!.y)).toBeLessThan(40);
+    });
+    expect(findSheet(img, makeExam(exam.items, 'another_exam'))?.sameExam).toBe(false);
+  });
+
+  it('finds nothing in a frame with no sheet', () => {
+    const blank = { width: 540, height: 720, data: new Uint8ClampedArray(540 * 720 * 4).fill(200) };
+    expect(findSheet(blank, exam)).toBeNull();
   });
 });

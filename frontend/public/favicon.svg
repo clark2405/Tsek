@@ -1,13 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="tsek-fav-grad" x1="6" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF7256"/>
-      <stop offset="100%" stop-color="#F0472B"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tsek-fav-grad)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
-  <rect x="11.5" y="11.5" width="7.5" height="7.5" rx="2.2" fill="#FFFBF5" fill-opacity="0.92"/>
-  <path d="M 46.2 38.1 A 14.5 14.5 0 1 1 32 20.6" stroke="#FFFBF5" stroke-opacity="0.34" stroke-width="3.6" stroke-linecap="round"/>
-  <path d="M 23.2 34.8 L 29.6 41.2 L 51.2 17.5" stroke="#FFFBF5" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#12142B"/>
+  <rect x="11.5" y="11.5" width="7.5" height="7.5" fill="#F6F5F0"/>
+  <path d="M 46.2 38.1 A 14.5 14.5 0 1 1 32 20.6" stroke="#F6F5F0" stroke-opacity="0.5" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M 23.2 34.8 L 29.6 41.2 L 51.2 17.5" stroke="#E4FF3C" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

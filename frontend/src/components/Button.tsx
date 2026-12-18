@@ -6,6 +6,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   variant?: ButtonVariant;
   full?: boolean;
   danger?: boolean;
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 export function Button({
