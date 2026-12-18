@@ -18,13 +18,27 @@ export function Chip({
   );
 }
 
-export type SyncState = 'browser' | 'account-local' | 'offline' | 'synced';
+export type SyncState = 'browser' | 'account-local' | 'offline' | 'syncing' | 'pending' | 'synced';
 
 export function SyncChip({ state }: { state: SyncState }) {
   if (state === 'offline') {
     return (
       <span className="sync warn" role="status">
         Saved on this device, will sync
+      </span>
+    );
+  }
+  if (state === 'syncing') {
+    return (
+      <span className="sync">
+        Syncing…
+      </span>
+    );
+  }
+  if (state === 'pending') {
+    return (
+      <span className="sync warn" role="status">
+        Saved on this device, not synced yet
       </span>
     );
   }
@@ -36,7 +50,7 @@ export function SyncChip({ state }: { state: SyncState }) {
     );
   }
   if (state === 'account-local') {
-    // Signed in, but exams still live in this browser until Phase 3 sync lands.
+    // Preview sign-in without Supabase: nothing to sync to.
     return (
       <span className="sync" role="status">
         Saved on this device

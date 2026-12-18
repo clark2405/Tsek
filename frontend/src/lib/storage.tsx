@@ -4,6 +4,19 @@ import { newId, removeItemAt, rescore } from '../core/scoring';
 import { createSampleExam } from '../core/sample';
 import type { Exam, ExamResult } from '../core/types';
 import { useAuth } from './auth';
+import { supabase } from './supabase';
+import { SyncEngine, type SyncSnapshot } from './sync';
+import { supabaseRemote } from './syncRemote';
+
+/** How long after an edit to wait before sending it, so a burst of edits goes together. */
+const PUSH_DELAY_MS = 1500;
+/** How often to look for other phones' changes while the app is open. */
+const PULL_EVERY_MS = 2 * 60 * 1000;
+
+const browserStore = {
+  get: (k: string) => window.localStorage.getItem(k),
+  set: (k: string, v: string) => window.localStorage.setItem(k, v),
+};
 
 export const GUEST_LS_KEY = 'tsek.v1';
 export const GUEST_BACKUP_KEY = 'tsek.v1.backup';
@@ -121,6 +134,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const examsRef = React.useRef<Exam[]>([]);
   const resultsRef = React.useRef<ExamResult[]>([]);
+  const engineRef = React.useRef<SyncEngine | null>(null);
+  const pushTimer = React.useRef<number | undefined>(undefined);
+  const [sync, setSync] = useState<SyncSnapshot | null>(null);
 
   const storageKey = useMemo(() => {
     if (status === 'authenticated' && user) {
@@ -180,12 +196,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLoaded(true);
   }, [status, user, storageKey]);
 
+  // Signed in with a real account: keep this phone's copy in step with the server.
+  useEffect(() => {
+    if (status !== 'authenticated' || !user || !supabase || typeof window === 'undefined') return;
+    const key = storageKey;
+    const engine = new SyncEngine(supabaseRemote(supabase, user.id), browserStore, `tsek.account.${user.id}`, {
+      read: () => ({ exams: examsRef.current, results: resultsRef.current }),
+      replace: (next) => {
+        examsRef.current = next.exams;
+        resultsRef.current = next.results;
+        setExams(next.exams);
+        setResults(next.results);
+        writeBundle(key, next.exams, next.results);
+      },
+    });
+    engineRef.current = engine;
+    setSync(engine.snapshot());
+    const unsubscribe = engine.subscribe(setSync);
+
+    const run = () => {
+      if (window.navigator.onLine !== false) void engine.sync();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    run();
+    window.addEventListener('online', run);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') run();
+    }, PULL_EVERY_MS);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', run);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+      window.clearTimeout(pushTimer.current);
+      engineRef.current = null;
+      setSync(null);
+    };
+  }, [status, user, storageKey]);
+
   const persist = useCallback(
     (nextExams: Exam[], nextResults: ExamResult[]) => {
+      const prev = { exams: examsRef.current, results: resultsRef.current };
       examsRef.current = nextExams;
       resultsRef.current = nextResults;
       if (status === 'loading') return;
       writeBundle(storageKey, nextExams, nextResults);
+      const engine = engineRef.current;
+      if (engine) {
+        engine.record(prev, { exams: nextExams, results: nextResults });
+        window.clearTimeout(pushTimer.current);
+        pushTimer.current = window.setTimeout(() => {
+          if (window.navigator.onLine !== false) void engine.sync();
+        }, PUSH_DELAY_MS);
+      }
     },
     [status, storageKey]
   );
@@ -310,11 +377,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { importedExams: newExams.length, importedResults: newResults.length };
   }, [importableGuestData, persist]);
 
-  const syncState: SyncState = !isOnline
-    ? 'offline'
-    : status === 'authenticated'
-      ? 'account-local'
-      : 'browser';
+  const syncState: SyncState = (() => {
+    if (status !== 'authenticated') return 'browser';
+    // Preview sign-in (no Supabase): the work stays on this device.
+    if (!sync) return 'account-local';
+    if (!isOnline) return 'offline';
+    if (sync.status === 'syncing') return 'syncing';
+    if (sync.status === 'error' || sync.pending > 0) return 'pending';
+    return 'synced';
+  })();
 
   return (
     <StoreContext.Provider

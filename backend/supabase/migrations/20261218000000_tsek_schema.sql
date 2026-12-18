@@ -49,6 +49,8 @@ create table public.exams (
   -- Phase 4: where the exam sits in the class record.
   quarter smallint check (quarter between 1 and 4),
   component text check (component in ('ww', 'pt', 'qa')),
+  -- The app's own time for the exam (last edited), kept as it sent it.
+  at bigint not null default 0,
   client_at bigint not null check (client_at > 0),
   deleted_at timestamptz,
   updated_at timestamptz not null default now(),
@@ -70,6 +72,8 @@ create table public.results (
   rows jsonb not null default '[]' check (jsonb_typeof(rows) = 'array' and pg_column_size(rows) <= 524288),
   total numeric not null default 0,
   max numeric not null default 0,
+  -- The app's own time for the paper (when it was checked).
+  at bigint not null default 0,
   client_at bigint not null check (client_at > 0),
   deleted_at timestamptz,
   updated_at timestamptz not null default now(),

@@ -359,8 +359,9 @@ to an empty exams list.
 - [x] Tables, row-level security policies and migrations, kept in
       `backend/supabase/`, with checks that run in CI
 - [ ] Create the Supabase project and apply the migration (needs your account)
-- [ ] Switch the frontend from localStorage to Supabase, keeping an offline
-      queue for saves made without signal
+- [x] Sync the frontend with Supabase, keeping an offline queue for saves made
+      without signal (`lib/sync.ts`: outbox on the phone, newest edit wins,
+      deletes sent as blank markers); checked end to end against PostgREST
 - [ ] Hono API with `POST /read-sheet` and `GET /usage`, which checks the
       Supabase token and calls Claude with the `agents/` prompt
 - [x] Tsek sheet v2 (H1): four corner squares and a code strip (exam, key layout,
