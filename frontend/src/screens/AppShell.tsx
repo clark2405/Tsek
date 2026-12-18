@@ -33,7 +33,7 @@ function useIsWide(): boolean {
   return wide;
 }
 
-function AppTopBar() {
+export function AppTopBar() {
   const { status, profile, user, signOut } = useAuth();
   const { syncState } = useStore();
   const { showToast } = useToast();

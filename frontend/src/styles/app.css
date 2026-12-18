@@ -2709,3 +2709,97 @@ textarea.in {
   color: var(--soft);
   font-size: 15px;
 }
+
+/* DepEd report tables. */
+.report {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.reportScroll {
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+
+.reportScroll:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.reportTable {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reportTable th,
+.reportTable td {
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.reportTable td:first-child,
+.reportTable th:first-child {
+  white-space: normal;
+  min-width: 140px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.reportTable th {
+  background: var(--sunken);
+  font-weight: 700;
+  font-size: 12px;
+  white-space: normal;
+  min-width: 72px;
+  max-width: 160px;
+  vertical-align: bottom;
+}
+
+.reportTable th:first-child {
+  background: var(--sunken);
+}
+
+.reportTable td.n:first-child,
+.reportTable th.n:first-child {
+  min-width: 48px;
+}
+
+.reportTable .n {
+  text-align: right;
+}
+
+.reportTable td.n {
+  font-family: var(--mono);
+}
+
+.reportTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.reportTable .foot td {
+  font-weight: 800;
+  background: var(--sunken);
+}
+
+.reportWeights {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.reportPick {
+  display: grid;
+  gap: 12px;
+}

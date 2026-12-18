@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { Art } from '../../components/Icon';
+import { ReportCard } from '../../components/ReportCard';
 import { Reveal } from '../../components/Reveal';
 import { useToast } from '../../components/Toast';
+import { itemTable, leastMasteredTable, mpsTable, tosTable } from '../../core/reports';
 import { TSHORT } from '../../core/scoring';
 import {
   ANALYSIS_MIN,
+  fileName,
   choiceStats,
   diffLabel,
   discLabel,
@@ -16,6 +19,7 @@ import {
   type KeyCheck,
 } from '../../core/stats';
 import type { Exam, ExamItem } from '../../core/types';
+import { useAuth } from '../../lib/auth';
 import { useStore } from '../../lib/storage';
 
 const TAG_TEXT: Record<Exclude<ChoiceTag, ''>, string> = {
@@ -31,6 +35,69 @@ function answerLabel(it: ExamItem, opt: string): string {
   return opt;
 }
 
+/** The DepEd reports for one exam. With no papers yet, only the table of specifications. */
+function DepEdReports({ exam, hasPapers }: { exam: Exam; hasPapers: boolean }) {
+  const { results } = useStore();
+  const { profile } = useAuth();
+  if (!exam.items.length) return null;
+  const details = [
+    exam.title || 'Untitled exam',
+    exam.subject,
+    exam.section,
+    exam.quarter ? `Quarter ${exam.quarter}` : '',
+    profile?.school,
+    profile?.displayName || profile?.name,
+  ].filter((x): x is string => Boolean(x));
+  const fileBase = fileName(exam);
+  const untagged = !exam.items.some((it) => it.competency?.trim());
+  return (
+    <>
+      <Reveal as="p" index={4} className="over label">
+        For your DepEd reports
+      </Reveal>
+      {untagged && (
+        <div className="note">
+          <p>
+            Add each item’s competency on the Key tab to fill in the competency and table of
+            specifications reports.
+          </p>
+        </div>
+      )}
+      {hasPapers && (
+        <>
+          <ReportCard
+            table={mpsTable(exam, results)}
+            docTitle="Mean Percentage Score report"
+            details={details}
+            fileBase={fileBase}
+            landscape
+          />
+          <ReportCard
+            table={leastMasteredTable(exam, results)}
+            docTitle="Least mastered competencies"
+            details={details}
+            fileBase={fileBase}
+          />
+          <ReportCard
+            table={itemTable(exam, results)}
+            docTitle="Item analysis"
+            details={details}
+            fileBase={fileBase}
+            maxRows={5}
+          />
+        </>
+      )}
+      <ReportCard
+        table={tosTable(exam)}
+        docTitle="Table of specifications"
+        details={details}
+        fileBase={fileBase}
+        landscape
+      />
+    </>
+  );
+}
+
 export function AnalysisTab({ exam }: { exam: Exam }) {
   const { results, updateExam } = useStore();
   const { showToast } = useToast();
@@ -43,10 +110,13 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
 
   if (!n) {
     return (
-      <Reveal index={3} className="empty">
-        <Art name="hourglass" />
-        <p className="soft">Item analysis shows up once papers are checked.</p>
-      </Reveal>
+      <>
+        <Reveal index={3} className="empty">
+          <Art name="hourglass" />
+          <p className="soft">Item analysis shows up once papers are checked.</p>
+        </Reveal>
+        <DepEdReports exam={exam} hasPapers={false} />
+      </>
     );
   }
 
@@ -72,7 +142,10 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
     setConfirmFix(null);
     const it = exam.items[c.i];
     updateExam(
-      { ...exam, items: exam.items.map((x, j) => (j === c.i ? { ...x, key: c.suggest! } : x)) },
+      {
+        ...exam,
+        items: exam.items.map((x, j) => (j === c.i ? { ...x, key: c.suggest! } : x)),
+      },
       true
     );
     showToast(
@@ -125,9 +198,7 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
       )}
 
       <Reveal index={3} className="feature">
-        <span className="over">
-          {least.length ? 'Worth reteaching' : 'Nothing to reteach'}
-        </span>
+        <span className="over">{least.length ? 'Worth reteaching' : 'Nothing to reteach'}</span>
         {least.length ? (
           <>
             <span className="numeral">{least.map((s) => s.i + 1).join(', ')}</span>
@@ -138,11 +209,11 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
             </p>
           </>
         ) : (
-          <p className="soft">
-            Every item was answered right by at least 75% of the class. 🎉
-          </p>
+          <p className="soft">Every item was answered right by at least 75% of the class. 🎉</p>
         )}
       </Reveal>
+
+      <DepEdReports exam={exam} hasPapers />
 
       {n < ANALYSIS_MIN && (
         <div className="note">
@@ -165,12 +236,7 @@ export function AnalysisTab({ exam }: { exam: Exam }) {
           const pPercent = Math.round(s.p * 100);
           const choices = choiceStats(exam, results, s.i);
           return (
-            <Reveal
-              as="li"
-              key={s.i}
-              index={Math.min(5 + s.i, 16)}
-              className="item"
-            >
+            <Reveal as="li" key={s.i} index={Math.min(5 + s.i, 16)} className="item">
               <div className="ihead">
                 <span className="num">{s.i + 1}</span>
                 <span className="small" style={{ color: 'var(--ink)' }}>

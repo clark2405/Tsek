@@ -1,5 +1,5 @@
 import { auto, blankItem, enumKeys, examMax, LET, newId } from './scoring';
-import type { Exam, ExamResult } from './types';
+import type { CognitiveLevel, Exam, ExamResult } from './types';
 
 export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
   let seed = 7;
@@ -12,6 +12,8 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
     section: '6 - Sampaguita',
     lenient: true,
     hasQuestions: true,
+    quarter: 2,
+    component: 'ww',
     at: now,
     items: [],
   };
@@ -101,6 +103,36 @@ export function createSampleExam(): { exam: Exam; results: ExamResult[] } {
     q: 'Why are green plants important to animals?',
     rubric: '2 pts: plants make food/oxygen; 2 pts: a clear example; 1 pt: clear writing',
   });
+
+  // Made-up competencies and levels, so the DepEd reports have something to show.
+  const FOOD = 'Describe how plants make food';
+  const PARTS = 'Describe the parts of a plant and what they do';
+  const FLOWER = 'Describe the parts of a flower and how plants reproduce';
+  const tags: Array<[string, CognitiveLevel]> = [
+    [PARTS, 'remember'],
+    [FOOD, 'remember'],
+    [FOOD, 'remember'],
+    [PARTS, 'understand'],
+    [FOOD, 'understand'],
+    [FLOWER, 'remember'],
+    [FOOD, 'understand'],
+    [FLOWER, 'understand'],
+    [PARTS, 'understand'],
+    [FOOD, 'remember'],
+    [FOOD, 'understand'],
+    [PARTS, 'understand'],
+    [FLOWER, 'remember'],
+    [FLOWER, 'apply'],
+    [PARTS, 'apply'],
+    [FOOD, 'remember'],
+    [FOOD, 'remember'],
+    [PARTS, 'remember'],
+    [FLOWER, 'remember'],
+    [FOOD, 'evaluate'],
+  ];
+  ex.items = ex.items.map((it, i) =>
+    tags[i] ? { ...it, competency: tags[i]![0], level: tags[i]![1] } : it
+  );
 
   const names = [
     'Andrea Santos',

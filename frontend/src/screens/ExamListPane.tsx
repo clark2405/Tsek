@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { Art, Icon } from '../components/Icon';
@@ -62,6 +63,15 @@ export function ExamListPane({
           label={`exam${exams.length === 1 ? '' : 's'} made`}
         />
       </Reveal>
+
+      {exams.length > 0 && (
+        <Reveal index={2} className="adds">
+          <Link to="/app/record" className="btn pill press">
+            <Icon name="sheet" size={16} />
+            Class record
+          </Link>
+        </Reveal>
+      )}
 
       {importableGuestData && importableGuestData.exams.length > 0 && (
         <div className="note" role="region" aria-label="Guest exams available to move">

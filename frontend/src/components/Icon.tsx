@@ -13,6 +13,7 @@ export type IconName =
   | 'sheet'
   | 'download'
   | 'copy'
+  | 'print'
   | 'keyboard'
   | 'cloud'
   | 'user'
@@ -48,6 +49,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M7 4.5h7.5L18 8v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z" />
       <path d="M9 11h6M9 14.3h6M9 17.6h3.5" />
     </>
+  ),
+  print: (
+    <path d="M7.5 9V4.5h9V9M7.5 16.5h-2a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-2M7.5 14h9v5.5h-9z" />
   ),
   download: <path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5.5 19.5h13" />,
   copy: (

@@ -218,7 +218,8 @@ export interface ClassRecord {
  * The class record for one quarter: each exam counts in its component; each
  * component's Percentage Score is its total over the highest possible score,
  * times 100; the Weighted Score is that times the weight; their sum is the
- * Initial Grade, transmuted to the Quarterly Grade. PS and WS are rounded to
+ * Initial Grade, transmuted to the Quarterly Grade. An exam with no
+ * component is left out. PS and WS are rounded to
  * two decimals, as the class record template shows them. A missing paper
  * counts as zero and is counted in `missing`.
  */
@@ -226,7 +227,7 @@ export function classRecord(exams: Exam[], results: ExamResult[], weights: Weigh
   const order: GradeComponent[] = ['ww', 'pt', 'qa'];
   const components: RecordComponent[] = order.map((component) => {
     const columns = exams
-      .filter((e) => (e.component ?? 'ww') === component)
+      .filter((e) => e.component === component)
       .sort((a, b) => a.at - b.at)
       .map((e) => ({ examId: e.id, title: e.title || 'Untitled exam', hps: examMax(e) }));
     return { component, weight: weights[component], columns, hps: columns.reduce((s, c) => s + c.hps, 0) };
