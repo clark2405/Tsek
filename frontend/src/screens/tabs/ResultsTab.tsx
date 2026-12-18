@@ -15,8 +15,11 @@ import {
   resultsTSV,
   summary,
 } from '../../core/stats';
+import { slipsHTML } from '../../core/slips';
 import type { Exam, ExamResult } from '../../core/types';
+import { useAuth } from '../../lib/auth';
 import { saveDownloadFile } from '../../lib/photo';
+import { printHtml } from '../../lib/print';
 import { useStore } from '../../lib/storage';
 
 function formatDay(ts: number): string {
@@ -37,6 +40,8 @@ export function ResultsTab({
   const checkIcon = sampleService ? 'camera' : 'keyboard';
   const { showToast } = useToast();
   const [sortBy, setSortBy] = useState<'name' | 'score'>('name');
+  const [slipAnswers, setSlipAnswers] = useState(true);
+  const { profile } = useAuth();
 
   const S = summary(exam, results);
   if (!S) {
@@ -70,6 +75,16 @@ export function ResultsTab({
       downloadService
     );
     if (out.message) showToast(out.message);
+  };
+
+  const handleSlips = async () => {
+    const html = slipsHTML(exam, results, {
+      showAnswers: slipAnswers,
+      school: profile?.school,
+      teacher: profile?.displayName || profile?.name,
+    });
+    const res = await printHtml(html, `Result slips - ${fileName(exam)}.html`);
+    if (res.message) showToast(res.message);
   };
 
   const handleCopy = async () => {
@@ -158,6 +173,33 @@ export function ResultsTab({
           <Icon name={checkIcon} size={18} />
           Check more papers
         </Button>
+      </div>
+
+      <p className="over label">Result slips</p>
+      <div className="card reportPick">
+        <p className="small">
+          One slip per student, six to a page, with the items to review and a line for a
+          parent’s signature.
+        </p>
+        <label className="switch">
+          <span>
+            <span className="h3" style={{ display: 'block', fontSize: 16 }}>
+              Show the right answers
+            </span>
+            <span className="small">Turn off if you will use this test again</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={slipAnswers}
+            onChange={(e) => setSlipAnswers(e.target.checked)}
+          />
+        </label>
+        <div className="adds">
+          <Button variant="pill" onClick={handleSlips}>
+            <Icon name="print" size={18} />
+            Print {S.n} slip{S.n > 1 ? 's' : ''}
+          </Button>
+        </div>
       </div>
 
       <Fab icon={checkIcon} label="Check more papers" onClick={onGoToCheck} />
