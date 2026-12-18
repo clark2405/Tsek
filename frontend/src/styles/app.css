@@ -841,6 +841,20 @@ textarea.in {
   gap: 10px;
 }
 
+/* Competency and thinking level, under each item. */
+.itag {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.itag .in {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 9px;
+}
+
 .num {
   flex: none;
   font-family: var(--mono);

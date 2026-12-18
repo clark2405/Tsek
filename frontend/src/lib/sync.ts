@@ -39,6 +39,8 @@ export interface ExamRecord {
   lenient: boolean;
   has_questions: boolean;
   items: ExamItem[];
+  quarter?: number | null;
+  component?: 'ww' | 'pt' | 'qa' | null;
   at: number;
   client_at: number;
   deleted_at: string | null;
@@ -109,6 +111,8 @@ export function examToRecord(exam: Exam, clientAt: number, deleted: boolean): Ex
     lenient: exam.lenient,
     has_questions: !!exam.hasQuestions,
     items: exam.items,
+    quarter: exam.quarter && exam.quarter >= 1 && exam.quarter <= 4 ? exam.quarter : null,
+    component: exam.component ?? null,
     at: exam.at || 0,
     client_at: clientAt,
     deleted_at: null,
@@ -126,6 +130,8 @@ export function recordToExam(row: ExamRecord): Exam {
     items: Array.isArray(row.items) ? row.items : [],
   };
   if (row.has_questions) exam.hasQuestions = true;
+  if (row.quarter) exam.quarter = Number(row.quarter);
+  if (row.component) exam.component = row.component;
   return exam;
 }
 

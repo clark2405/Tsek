@@ -2,6 +2,12 @@ export type ItemType = 'mc' | 'tf' | 'id' | 'enum' | 'essay';
 
 export type FlagType = '' | 'unclear' | 'near' | 'multi' | 'ai';
 
+/** Revised Bloom's levels, as DepEd tables of specifications use them. */
+export type CognitiveLevel = 'remember' | 'understand' | 'apply' | 'analyze' | 'evaluate' | 'create';
+
+/** Where an exam counts in the class record (DepEd Order No. 8, s. 2015). */
+export type GradeComponent = 'ww' | 'pt' | 'qa';
+
 export interface ExamItem {
   type: ItemType;
   key: string;
@@ -11,6 +17,9 @@ export interface ExamItem {
   q: string;
   rubric: string;
   choices?: string[];
+  /** The learning competency (MELC) this item checks, e.g. "S6MT-Ia-c-1 Describe…". */
+  competency?: string;
+  level?: CognitiveLevel;
 }
 
 export interface Exam {
@@ -20,6 +29,9 @@ export interface Exam {
   section: string;
   lenient: boolean;
   hasQuestions?: boolean;
+  /** 1 to 4. */
+  quarter?: number;
+  component?: GradeComponent;
   at: number;
   items: ExamItem[];
 }
