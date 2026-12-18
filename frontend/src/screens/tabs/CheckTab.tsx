@@ -6,6 +6,7 @@ import { Fab } from '../../components/Fab';
 import { Art, Icon } from '../../components/Icon';
 import { PenRing } from '../../components/PenMarks';
 import { Reveal } from '../../components/Reveal';
+import { StackCamera } from '../../components/StackCamera';
 import { triggerConfetti, useToast } from '../../components/Toast';
 import {
   acceptIntoKey,
@@ -121,6 +122,7 @@ export function CheckTab({
 
   const camInputRef = useRef<HTMLInputElement>(null);
   const pickInputRef = useRef<HTMLInputElement>(null);
+  const [stackOpen, setStackOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
   const focusNameOnOpenRef = useRef(false);
@@ -620,6 +622,10 @@ export function CheckTab({
             saves until you say so.
           </p>
           <div className="adds" style={{ justifyContent: 'center' }}>
+            <Button variant="pill" onClick={() => setStackOpen(true)}>
+              <Icon name="camera" size={18} />
+              Stack mode
+            </Button>
             <Button variant="pill" onClick={() => pickInputRef.current?.click()}>
               <Icon name="image" size={18} />
               Choose photos
@@ -968,6 +974,18 @@ export function CheckTab({
 
       {!review && (
         <Fab icon="camera" label="Snap a sheet" onClick={() => camInputRef.current?.click()} />
+      )}
+
+      {stackOpen && (
+        <StackCamera
+          exam={exam}
+          onPhoto={(file) => addFiles([file])}
+          onClose={() => setStackOpen(false)}
+          onNoCamera={() => {
+            setStackOpen(false);
+            showToast('Can’t open the camera here. Tap Snap a sheet to use the phone’s camera.');
+          }}
+        />
       )}
     </>
   );

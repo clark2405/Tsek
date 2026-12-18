@@ -399,24 +399,26 @@ accuracy on the test set is measured and written down for each kind of paper.
 ### Phase 4: Headline features
 - [ ] Ask 2 or 3 teachers for their division's MPS, item analysis, class record
       and TOS templates
-- [ ] Competency tag on each item, and quarter and component on each exam
-- [ ] DepEd reports (H2): MPS report, item analysis with least-mastered
+- [x] Competency tag on each item, and quarter and component on each exam
+- [x] DepEd reports (H2): MPS report, item analysis with least-mastered
       competencies, class record with the transmutation table, TOS. Print and
       copy-to-Excel for each
-- [ ] Fair identification checking (H4): Filipino-aware matching, near answers
+- [x] Fair identification checking (H4): Filipino-aware matching, near answers
       to confirm, "Accept for everyone"
-- [ ] Remedial quiz from the weakest items (H5), drafted by Claude and edited by
-      the teacher
-- [ ] Result slips (H6), several to a page
-- [ ] Stack mode: auto-capture when the sheet's corners are found and the page
-      is still
+- [x] Remedial quiz from the weakest items (H5), drafted by Claude and edited by
+      the teacher. The Claude draft (`POST /remedial`) is not yet tried against
+      the live API
+- [x] Result slips (H6), several to a page
+- [x] Stack mode: auto-capture when the sheet's corners are found and the page
+      is still (`findSheet` in `core/omr.ts`, `lib/stackMode.ts`). Tested with a
+      fake camera only; still needs a real phone
 - [x] Distractor analysis and "check your key" warnings on the Analysis tab
       (`keyChecks` and `choiceStats` in `core/stats.ts`). A suggested key needs
       most of the top scorers and most of the class to agree, and a warning needs
       at least 2 more low than high scorers right, so small classes don't get
       false alarms. One tap, then a confirming tap, changes the key and re-marks
       every paper
-- [ ] Class list import, and matching the name on each paper to the list
+- [x] Class list import, and matching the name on each paper to the list
 - [ ] Unit tests for every report's numbers, checked against a teacher's
       hand-made report
 

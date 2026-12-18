@@ -69,6 +69,8 @@ export function PrivacyPage() {
             <li>
               <strong>Answer-sheet photos:</strong> Shaded bubbles on a printed Tsek sheet are read
               on your phone. That photo <strong>never leaves your device</strong> and is not saved.
+              In stack mode, the live camera picture is looked at on your phone to find each
+              sheet, and is not sent or saved.
               {HANDWRITING_READING_LIVE
                 ? ' When you are signed in, '
                 : ' Reading handwriting is not switched on yet. When it is, and you are signed in, '}

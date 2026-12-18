@@ -343,12 +343,20 @@ export function decideBubbles(letters: string[], v: number[]): { ans: string; fl
 
 // ---- Putting it together ---------------------------------------------------
 
-export function readSheet(img: RgbaImage, exam: Pick<Exam, 'id' | 'items'>): OmrResult {
-  const { width: w, height: h } = img;
-  const g = toGray(img);
-  const layout = layoutSheet(exam);
+type SheetHit = { H: Homography; code: NonNullable<ReturnType<typeof decodeStrip>>; corners: Pt[] };
+
+/**
+ * Finds the sheet in a photo: four corner squares whose code strip decodes.
+ * `match` is a sheet of this exam; `other` is a Tsek sheet of another one.
+ */
+function locateSheet(
+  g: Float32Array,
+  w: number,
+  h: number,
+  layout: ReturnType<typeof layoutSheet>
+): { match: SheetHit | null; other: SheetHit | null; blobs: number } {
   const blobs = findSquareBlobs(g, w, h);
-  if (blobs.length < 4) return { ok: false, reason: 'no-corners' };
+  if (blobs.length < 4) return { match: null, other: null, blobs: blobs.length };
 
   // The best few blobs toward each corner of the photo.
   const dirs: Array<(b: Blob) => number> = [
@@ -364,9 +372,8 @@ export function readSheet(img: RgbaImage, exam: Pick<Exam, 'id' | 'items'>): Omr
       .slice(0, 3)
   );
 
-  type Hit = { H: Homography; code: NonNullable<ReturnType<typeof decodeStrip>> };
-  let match: Hit | null = null;
-  let other: Hit | null = null;
+  let match: SheetHit | null = null;
+  let other: SheetHit | null = null;
   const L = Math.max(w, h);
 
   search: for (let rank = 0; rank <= 9; rank++) {
@@ -396,7 +403,7 @@ export function readSheet(img: RgbaImage, exam: Pick<Exam, 'id' | 'items'>): Omr
               if (actual < predicted * 0.5 || actual > predicted * 1.8) continue;
               const code = readStrip(g, w, h, H);
               if (!code) continue;
-              const hit = { H, code };
+              const hit = { H, code, corners: quad.map((q) => ({ x: q.x, y: q.y })) };
               if (code.examBits === layout.examBits) {
                 match = hit;
                 break search;
@@ -405,6 +412,30 @@ export function readSheet(img: RgbaImage, exam: Pick<Exam, 'id' | 'items'>): Omr
             }
           }
   }
+  return { match, other, blobs: blobs.length };
+}
+
+/**
+ * For the live camera: where the sheet's corners are in this frame (TL, TR,
+ * BR, BL of the photo), and whether it is a sheet of this exam. Null when no
+ * Tsek sheet is in view.
+ */
+export function findSheet(
+  img: RgbaImage,
+  exam: Pick<Exam, 'id' | 'items'>
+): { corners: Pt[]; sameExam: boolean } | null {
+  const g = toGray(img);
+  const { match, other } = locateSheet(g, img.width, img.height, layoutSheet(exam));
+  const hit = match ?? other;
+  return hit ? { corners: hit.corners, sameExam: Boolean(match) } : null;
+}
+
+export function readSheet(img: RgbaImage, exam: Pick<Exam, 'id' | 'items'>): OmrResult {
+  const { width: w, height: h } = img;
+  const g = toGray(img);
+  const layout = layoutSheet(exam);
+  const { match, other, blobs } = locateSheet(g, w, h, layout);
+  if (blobs < 4) return { ok: false, reason: 'no-corners' };
 
   if (!match) {
     if (other) return { ok: false, reason: 'other-exam' };

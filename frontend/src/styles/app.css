@@ -2811,3 +2811,149 @@ textarea.in {
   justify-content: space-between;
   gap: 10px;
 }
+
+/* Stack mode: the live camera over the Check tab. Toasts (z 6) stay on top. */
+.stackCam {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #0b0d18;
+  color: #f6f5f0;
+  overflow: hidden;
+}
+
+.stackVideo,
+.stackCorners {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stackVideo {
+  /* The whole frame, so the teacher sees all 4 corners. */
+  object-fit: contain;
+}
+
+.stackCorners polygon {
+  fill: rgb(228 255 60 / 0.12);
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.stackCorners circle {
+  fill: var(--accent);
+}
+
+.stackCorners .other {
+  fill: rgb(255 106 85 / 0.14);
+  stroke: #ff6a55;
+}
+
+.stackCorners circle.other {
+  fill: #ff6a55;
+}
+
+.stackFlash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  animation: stackFlash 0.35s ease-out forwards;
+}
+
+@keyframes stackFlash {
+  from { opacity: 0.75; }
+  to { opacity: 0; }
+}
+
+.stackTop,
+.stackBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 16px;
+}
+
+.stackTop {
+  top: 0;
+  justify-content: space-between;
+  padding-top: calc(16px + env(safe-area-inset-top));
+  background: linear-gradient(rgb(11 13 24 / 0.7), transparent);
+}
+
+.stackTop .btn.pill {
+  background: #f6f5f0;
+  color: #12142b;
+}
+
+.stackCount {
+  font: 800 20px/1 var(--display);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--onAccent);
+}
+
+.stackBottom {
+  bottom: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(11 13 24 / 0.8) 35%);
+  text-align: center;
+}
+
+.stackHint {
+  margin: 0;
+  font: 700 18px/1.3 var(--ui);
+}
+
+.stackHint.warn {
+  color: #ff8a78;
+}
+
+.stackNote {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 14px;
+  color: #c9d2cb;
+}
+
+.stackShutter {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 4px solid #f6f5f0;
+  background: transparent;
+  padding: 5px;
+  cursor: pointer;
+}
+
+.stackShutter span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #f6f5f0;
+}
+
+.stackShutter:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stackShutter:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stackFlash {
+    animation-duration: 0.01s;
+  }
+}
