@@ -105,6 +105,7 @@ export function CheckTab({
   const [review, setReview] = useState<ReviewDraft | null>(null);
   const [displayTotal, setDisplayTotal] = useState<number>(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [onlyUnsure, setOnlyUnsure] = useState(false);
 
   const camInputRef = useRef<HTMLInputElement>(null);
   const pickInputRef = useRef<HTMLInputElement>(null);
@@ -135,6 +136,10 @@ export function CheckTab({
     setReview(draft);
     onClearInitialEdit();
   }, [initialEditResult, exam.id, exam.items, onClearInitialEdit]);
+
+  // Each paper opens with every item showing.
+  const reviewKey = review ? review.qid || review.rid || review.resultId || '' : null;
+  useEffect(() => setOnlyUnsure(false), [reviewKey]);
 
   // Clear review if switching exams
   useEffect(() => {
@@ -739,9 +744,25 @@ export function CheckTab({
                 : ''}
             </p>
 
+            {(() => {
+              const unsure = review.rows.filter((r) => r.flag).length;
+              if (!unsure && !onlyUnsure) return null;
+              return (
+                <div className="adds" style={{ alignItems: 'center' }}>
+                  <Chip tone={unsure ? 'warn' : 'mint'}>
+                    {unsure ? `${unsure} to check` : 'All checked'}
+                  </Chip>
+                  <Button variant="pill" aria-pressed={onlyUnsure} onClick={() => setOnlyUnsure((v) => !v)}>
+                    {onlyUnsure ? 'Show all items' : 'Show only these'}
+                  </Button>
+                </div>
+              );
+            })()}
+
             <ul className="rlist">
               {exam.items.map((it, i) => {
                 const r = review.rows[i] || { ans: '', earned: 0 };
+                if (onlyUnsure && !r.flag) return null;
                 const m = itemMax(it);
                 const flagLabel = r.flag ? FLAG_LABELS[r.flag] : '';
                 const crop = review.crops?.items[i];
@@ -805,7 +826,15 @@ export function CheckTab({
                       {r.flag ? (
                         <>
                           {' '}
-                          · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>
+                          · <i>{flagLabel}{r.reason ? `: ${r.reason}` : ''}</i>{' '}
+                          <button
+                            type="button"
+                            className="okBtn press"
+                            aria-label={`Item ${i + 1} looks right`}
+                            onClick={() => updateRow(i, { flag: '' })}
+                          >
+                            Looks right
+                          </button>
                         </>
                       ) : null}
                     </span>

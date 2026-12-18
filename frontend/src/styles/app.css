@@ -1124,6 +1124,23 @@ textarea.in {
   font-size: 12.5px;
 }
 
+/* Confirms a flagged answer: an underlined word, with a full-size touch area. */
+.rr .okBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  margin: -6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* A flagged answer gets the highlighter: look here first. */
 .rr.fl {
   background: var(--accentS);

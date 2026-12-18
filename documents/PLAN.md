@@ -382,8 +382,9 @@ to an empty exams list.
       marked as Claude's suggestion
 - [x] Any paper (H1b): an any-paper mode in the `agents/` prompt, with a
       confidence per answer, and checks for missing or duplicate item numbers
-- [ ] Confirm-unsure-answers step in the Check tab, showing the photo beside the
-      answers
+- [x] Confirm-unsure-answers step in the Check tab, showing the photo beside the
+      answers (side by side on wide screens): "N to check", show only those, and
+      "Looks right" on each
 - [ ] Build a test set of real class papers (Tsek sheets with pencil, pen, poor
       erasures and poor light; one-half crosswise; yellow pad) and measure
       accuracy on each kind
